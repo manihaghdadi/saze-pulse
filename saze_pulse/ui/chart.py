@@ -1,3 +1,7 @@
+# Copyright (c) 2026 Mani Haghdadi
+# SPDX-License-Identifier: MIT
+# Project: Saze Pulse (نبض سازه) — https://github.com/manihaghdadi/saze-pulse
+
 """Matplotlib canvas with Persian labels, zoom toolbar and a value readout."""
 
 from __future__ import annotations

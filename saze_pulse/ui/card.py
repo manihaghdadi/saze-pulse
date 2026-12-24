@@ -1,3 +1,7 @@
+# Copyright (c) 2026 Mani Haghdadi
+# SPDX-License-Identifier: MIT
+# Project: Saze Pulse (نبض سازه) — https://github.com/manihaghdadi/saze-pulse
+
 """Shareable PNG card and one-page PDF report of a Building Pulse analysis.
 
 Both are drawn with matplotlib (the same engine as the analysis PDF), so the

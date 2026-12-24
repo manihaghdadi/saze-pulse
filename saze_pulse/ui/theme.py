@@ -1,3 +1,7 @@
+# Copyright (c) 2026 Mani Haghdadi
+# SPDX-License-Identifier: MIT
+# Project: Saze Pulse (نبض سازه) — https://github.com/manihaghdadi/saze-pulse
+
 """Central theme (QSS) of the application.
 
 One palette and one stylesheet for the whole window: every page only sets

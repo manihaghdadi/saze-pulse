@@ -1,3 +1,7 @@
+# Copyright (c) 2026 Mani Haghdadi
+# SPDX-License-Identifier: MIT
+# Project: Saze Pulse (نبض سازه) — https://github.com/manihaghdadi/saze-pulse
+
 """Persian text helpers for the UI and for matplotlib labels.
 
 Matplotlib does not perform Arabic/Persian glyph shaping or the bidi

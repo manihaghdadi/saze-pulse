@@ -1,3 +1,7 @@
+@rem Copyright (c) 2026 Mani Haghdadi
+@rem SPDX-License-Identifier: MIT
+@rem Project: Saze Pulse — https://github.com/manihaghdadi/saze-pulse
+
 @echo off
 REM Build the standalone Windows executable of Saze-Pulse.
 REM Result: dist\SazePulse\SazePulse.exe (no Python needed on the target PC).

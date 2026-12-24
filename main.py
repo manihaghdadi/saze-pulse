@@ -1,3 +1,7 @@
+# Copyright (c) 2026 Mani Haghdadi
+# SPDX-License-Identifier: MIT
+# Project: Saze Pulse (نبض سازه) — https://github.com/manihaghdadi/saze-pulse
+
 """نبض سازه — entry point.
 
 Run with:  python main.py [recording.csv]

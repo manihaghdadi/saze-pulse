@@ -1,3 +1,7 @@
+# Copyright (c) 2026 Mani Haghdadi
+# SPDX-License-Identifier: MIT
+# https://github.com/manihaghdadi/saze-pulse
+
 name: CI
 
 on:
