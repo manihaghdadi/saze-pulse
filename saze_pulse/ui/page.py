@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
     QScrollArea,
     QTabWidget,
     QTextBrowser,
+    QVBoxLayout,
     QWidget,
 )
 
@@ -43,16 +44,33 @@ from .theme import PALETTE
 from .cards import StatCard
 from .chart import ChartPanel
 from .common import card, card_body, field, fill_table, hint, num_edit, read_float, table
+from ..i18n import L, lang, set_lang
 from .server import RecordingServer
 
-PHONE_HELP = (
-    "گوشی را صاف روی کف بالاترین طبقه بگذار، دکمهٔ «ضبط با گوشی» را بزن و "
-    "آدرس بالا را در مرورگر گوشی باز کن. اگر مرورگر هشدار گواهی داد، "
-    "«پیشرفته» و سپس «ادامه» را بزن. بعد از پایان ضبط، داده خودکار به همین "
-    "برنامه می‌رسد و نتیجه محاسبه می‌شود."
-)
+CODE_LABELS_EN = {
+    "steel_mrf": "Steel/composite moment frame (Iran 2800)",
+    "rc_mrf": "Reinforced concrete moment frame (Iran 2800)",
+    "braced": "Eccentrically braced / buckling-restrained / dual (Iran 2800)",
+    "other": "Other systems (or with effective infill) (Iran 2800)",
+    "asce7_steel": "ASCE 7 — steel moment frame",
+    "asce7_rc": "ASCE 7 — reinforced concrete moment frame",
+    "eurocode8": "Eurocode 8 — reinforced concrete frame",
+}
 
-HELP_HEAD = """
+
+def phone_help() -> str:
+    return L(
+        "گوشی را صاف روی کف بالاترین طبقه بگذار، دکمهٔ «ضبط با گوشی» را بزن و "
+        "آدرس بالا را در مرورگر گوشی باز کن. اگر مرورگر هشدار گواهی داد، "
+        "«پیشرفته» و سپس «ادامه» را بزن. بعد از پایان ضبط، داده خودکار به همین "
+        "برنامه می‌رسد و نتیجه محاسبه می‌شود.",
+        "Place the phone flat on the floor of the top storey, press 'Record with phone', "
+        "and open the shown URL in the phone browser. If the browser warns about the "
+        "certificate, choose 'Advanced' then 'Proceed'. After recording, data is sent "
+        "automatically to this app and the result is computed.",
+    )
+
+HELP_HEAD_FA = """
 <h2 style="color:#f1f3f5;">راهنما و شرایط استفاده — نبض سازه</h2>
 <p><b>این برنامه چه کاری می‌کند؟</b> با شتاب‌سنج گوشی، لرزش خیلی کم ساختمان را ضبط می‌کند،
 از روی آن <b>فرکانس قله</b> و <b>پریود پایهٔ ساختمان</b> را حساب می‌کند و نتیجه را با
@@ -168,6 +186,127 @@ HELP_HEAD = """
 <p>معادلات پریود تجربی از آیین‌نامهٔ ۲۸۰۰ ایران (ویرایش چهارم) و سایر کدهای انتخاب‌شده (ASCE 7، Eurocode 8) گرفته شده‌اند. شمارهٔ دقیق بند/صفحهٔ هر معادله باید با نسخهٔ رسمی استاندارد بازبینی شود. نتیجهٔ این برنامه برای تصمیم‌گیری ایمنی، طراحی یا ارزیابی سازه کافی نیست و باید با اندازه‌گیری‌های مستقل و نظر مهندس سازه تأیید شود. گواهی HTTPS خودامضا فقط برای اتصال محلی بین گوشی و همین رایانه است.</p>
 """
 
+HELP_HEAD_EN = """
+<h2 style="color:#f1f3f5;">Help and terms of use — Saze Pulse</h2>
+<p><b>What does this app do?</b> It records the tiny vibration of a building with a phone accelerometer,
+computes the <b>peak frequency</b> and <b>fundamental period</b>, and compares the result with the
+empirical relation of the selected seismic code.</p>
+<p><b>Important:</b> this is a screening tool, not a design report. If you see the 'data quality'
+warning, do not trust the result and repeat the recording.</p>
+
+<h3 style="color:#f472c9;">1) Terms of use — before recording</h3>
+<ol>
+<li>Place the phone <b>flat and face up</b> on a <b>hard floor</b> (tile, stone, ceramic or concrete).
+Not on carpet, rug, table, chair, bed or in your hand.</li>
+<li>Put it on the <b>top floor</b>, middle of the room, away from doors, windows, desks and moving objects.</li>
+<li>Do not touch the phone, desk or floor during recording. Do not walk. Turn off fans and air conditioners.</li>
+<li>Choose a quiet time; night or when nobody moves in the building.</li>
+<li><b>Recording length: at least 1 to 3 minutes.</b> A 60-second recording ends too soon and is unstable.</li>
+<li>Keep the screen on and close other apps so the browser does not stop recording.</li>
+</ol>
+
+<h3 style="color:#f472c9;">2) Inputs one by one</h3>
+<p><b>a) Structural system — what is the lateral load system?</b> Pick the one closest to your building.
+Each option has an empirical code relation (H is height in metres):</p>
+<table border="1" cellspacing="0" cellpadding="4" width="100%">
+<tr><th>Option</th><th>Relation (empirical period)</th><th>For H = 15 m</th></tr>
+<tr><td>Steel or composite moment frame</td><td dir="ltr">T = 0.072·H^0.8</td><td>0.628 s</td></tr>
+<tr><td>Reinforced concrete moment frame</td><td dir="ltr">T = 0.047·H^0.9</td><td>0.538 s</td></tr>
+<tr><td>Eccentrically braced, buckling-restrained, dual system</td><td dir="ltr">T = 0.073·H^0.75</td><td>0.556 s</td></tr>
+<tr><td>Other systems (or with effective infill)</td><td dir="ltr">T = 0.049·H^0.75</td><td>0.373 s</td></tr>
+</table>
+<p>Do not know which? Ask the builder or check the structural drawings. If infill walls stiffen the frame,
+choose 'Other systems'. The check of this app is comparison with the code, so a wrong system only
+makes the comparison number wrong; the measured period comes from the recording itself.</p>
+
+<p><b>b) Height H (metres) — what does it mean?</b> Building height from the <b>base level</b>
+(where the structure meets the ground, usually ground floor or bottom of basement) to the <b>top roof level</b>,
+in <b>metres</b>. Example: a 5-storey building with 3 m per storey is about 15 m. Write it in metres,
+not centimetres and not number of storeys; writing 1500 (cm) gives a completely wrong answer.
+If you do not know the storey height, assume 3 m per storey and multiply storeys by 3.</p>
+
+<p><b>c) Lower and upper bound (Hz) — search band.</b> The app searches for the spectrum peak only
+between these two numbers. Default <b>0.5 to 10 Hz</b> is right for most ordinary buildings. Rules:</p>
+<ul>
+<li>Lower bound must always be smaller than upper bound.</li>
+<li>The phone is noisy below 0.5 Hz, so do not set the lower bound below 0.5.</li>
+<li>Ordinary building (up to about 10 storeys): keep 0.5 to 10.</li>
+<li>Tall, flexible building (more than 10 storeys): period is larger and frequency lower; you may use 0.3 to 5
+(but phone accuracy below 0.5 Hz is low).</li>
+<li>Very short, stiff building (1 to 2 storeys): you may set the upper bound to 15 to see higher peaks.</li>
+<li>If the peak touches the band edge, the app warns; widen the band and re-analyse.</li>
+</ul>
+
+<p><b>d) Recording axis — which direction to measure?</b> The phone records acceleration in three directions:
+<b>x</b> and <b>y</b> horizontal, and <b>z</b> vertical. The building period comes from <b>horizontal</b> motion.</p>
+<ul>
+<li><b>Auto (stronger horizontal)</b> — default and best choice. It picks the larger of x and y.
+Use this in 99% of cases.</li>
+<li><b>x</b> or <b>y</b> — only when you are sure which direction you want.</li>
+<li><b>z</b> — vertical direction, shows weight and impacts; not used for period.</li>
+</ul>
+
+<h3 style="color:#f472c9;">3) Recording with the phone — step by step</h3>
+<ol>
+<li>Place the phone flat on a hard floor (top floor).</li>
+<li>In the app press 'Record with phone — start'. A web address appears above the button.</li>
+<li>The phone and computer must be on the same Wi-Fi or hotspot. Open that address (with https://) in the phone browser.</li>
+<li>If the browser warns 'Your connection is not private': choose 'Advanced' then 'Proceed'. This warning is normal because the certificate is local.</li>
+<li>On the phone page press 'Start recording', wait 1 to 3 minutes, do not touch anything, then press 'Stop and send'.</li>
+<li>Data reaches the app automatically and analysis runs. To close the server press 'Record with phone — stop'.</li>
+</ol>
+
+<h3 style="color:#f472c9;">4) Data quality warning — meaning and fix</h3>
+<ul>
+<li><b>'Most samples are constant'</b>: the phone sensor is too coarse and most samples repeat one value,
+so the building vibration is smaller than the phone resolution. Result is not reliable. Place the phone flat on a hard floor,
+choose a quieter time, record 2 to 5 minutes and repeat. If the warning remains,
+this phone sensor is not enough.</li>
+<li><b>'Impact or shock in the signal'</b>: hand tap, walking, desk or door closing. These create false peaks.
+Place the phone on the floor away from desks, do not touch it during recording, and record again.</li>
+<li><b>Peak-to-background ratio (SNR)</b>: 'Good' means the peak stands out from noise; 'Fair' or 'Poor' means record a few more times.</li>
+<li><b>Short recording</b>: less than 20 seconds; record at least 60 seconds, better 1 to 3 minutes.</li>
+</ul>
+
+<h3 style="color:#f472c9;">5) How to read the result</h3>
+<ul>
+<li><b>Peak frequency (Hz)</b>: oscillations per second. <b>Period (s)</b> = 1 / peak frequency; time of one full oscillation.</li>
+<li><b>Empirical code period (s)</b>: from the table relation with the height you entered.</li>
+<li><b>Ratio</b> = measured period / empirical period. The code cap is 1.4 times the empirical period:
+ratio below 1.4 means 'below cap'; above means 'above cap' and should be checked.</li>
+<li>If the ratio is below 0.7, the app warns: the measured period is much smaller than the empirical relation;
+probably the phone was on a stiff support or near the base, or the peak is not the building mode.</li>
+<li><b>Full example:</b> 5-storey reinforced concrete building, 15 m high — system 'Reinforced concrete moment frame',
+H = 15, band 0.5 to 10, axis 'Auto'. Empirical period is 0.538 s and the cap is 1.4 times that = 0.753 s.</li>
+</ul>
+
+<h3 style="color:#f472c9;">6) Limits</h3>
+<ul>
+<li>Ambient vibration tests a nearly undamaged structure, so the measured period is usually smaller than the design model period.</li>
+<li>Phone accelerometers are noisy below 0.5 Hz and have low accuracy for very small vibrations.</li>
+<li>The method assumes the first mode of the building dominates the response.</li>
+<li>This is a screening tool, not a replacement for a design report.</li>
+</ul>
+
+<h3 style="color:#f472c9;">7) Method and indicators (SNR and thresholds)</h3>
+<ul>
+<li><b>SNR</b> = 10·log10(peak PSD / median background PSD). 'Good': SNR>=10 dB; 'Fair': 6-10 dB; 'Poor': <6 dB.</li>
+<li>Period is the inverse of the peak PSD frequency in the chosen band.</li>
+<li>Data quality is 'Poor' if more than 50% of samples are constant or 6 impacts larger than 0.1 m/s2 occur more than 0.5 s apart.</li>
+<li>The real sampling rate is computed from recording time stamps. Frequency resolution = 1 / recording length (s).</li>
+<li>To reduce uncertainty, record 30-60 s and take several independent recordings.</li>
+</ul>
+
+<h3 style="color:#f472c9;">8) Code source and disclaimer</h3>
+<p>Empirical period equations are taken from the Iranian Standard 2800 (4th edition) and other selected codes (ASCE 7, Eurocode 8).
+The exact clause/page number of each equation should be checked against the official standard. The result of this app is not enough for safety, design or assessment decisions and must be confirmed with independent measurements and a structural engineer. The self-signed HTTPS certificate is only for the local connection between phone and this computer.</p>
+"""
+
+
+def help_head() -> str:
+    from ..i18n import lang
+    return HELP_HEAD_FA if lang() == "fa" else HELP_HEAD_EN
+
 
 class PulsePage(QWidget):
     status_message = Signal(str)
@@ -182,11 +321,63 @@ class PulsePage(QWidget):
         self._preview_pixmap: QPixmap | None = None
         self.server: RecordingServer | None = None
 
-        root = QHBoxLayout(self)
-        root.setContentsMargins(24, 18, 24, 18)
+        self._build_ui()
+
+    def _build_ui(self) -> None:
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(24, 18, 24, 18)
+        outer.setSpacing(14)
+        root = QHBoxLayout()
         root.setSpacing(14)
         root.addWidget(self._build_controls(), 0)
         root.addWidget(self._build_results(), 1)
+        outer.addLayout(root)
+
+    def apply_language(self) -> None:
+        # Preserve state and inputs.
+        rec = self.recording
+        sys_key = None
+        height = None
+        fmin = None
+        fmax = None
+        axis_idx = 0
+        if hasattr(self, "system_combo"):
+            sys_key = self.system_combo.currentData()
+            height = self.height_edit.text()
+            fmin = self.fmin_edit.text()
+            fmax = self.fmax_edit.text()
+            axis_idx = self.axis_combo.currentIndex()
+        srv = self.server
+        # Clear layout.
+        old = self.layout()
+        if old is not None:
+            while old.count():
+                item = old.takeAt(0)
+                w = item.widget()
+                if w is not None:
+                    w.deleteLater()
+            # detach
+            QWidget().setLayout(old)
+        self._build_ui()
+        # Restore inputs.
+        if sys_key is not None:
+            idx = self.system_combo.findData(sys_key)
+            if idx >= 0:
+                self.system_combo.setCurrentIndex(idx)
+            self.height_edit.setText(str(height))
+            self.fmin_edit.setText(str(fmin))
+            self.fmax_edit.setText(str(fmax))
+            self.axis_combo.setCurrentIndex(int(axis_idx))
+        # Restore recording/analysis.
+        if rec is not None:
+            self.recording = None
+            self.set_recording(rec)
+            try:
+                self.compute()
+            except Exception:
+                pass
+        if srv is not None:
+            self.server = srv
 
     # ------------------------------------------------------------------
     def _build_controls(self) -> QWidget:
@@ -194,7 +385,7 @@ class PulsePage(QWidget):
         frame.setFixedWidth(350)
         lay = card_body(frame, "نبض سازه — ضبط و پردازش", scroll=True)
 
-        self.phone_btn = QPushButton("ضبط با گوشی — شروع", frame)
+        self.phone_btn = QPushButton(L("ضبط با گوشی — شروع", "Record with phone — start"), frame)
         self.phone_btn.setObjectName("Primary")
         self.phone_btn.clicked.connect(self.toggle_server)
         lay.addWidget(self.phone_btn)
@@ -211,25 +402,25 @@ class PulsePage(QWidget):
         )
         self.url_label.setVisible(False)
         lay.addWidget(self.url_label)
-        lay.addWidget(hint(PHONE_HELP, frame))
-        help_btn = QPushButton("راهنما و شرایط استفاده", frame)
-        help_btn.setObjectName("Secondary")
-        help_btn.clicked.connect(self._show_help)
-        lay.addWidget(help_btn)
+        lay.addWidget(hint(phone_help(), frame))
+        self.help_btn = QPushButton(L("راهنما و شرایط استفاده", "Help & terms of use"), frame)
+        self.help_btn.setObjectName("Secondary")
+        self.help_btn.clicked.connect(self._show_help)
+        lay.addWidget(self.help_btn)
 
         self.source_label = QLabel(
-            "هنوز ضبطی دریافت نشده است. گوشی را روی کف بگذار و «ضبط با گوشی» را بزن، "
-            "یا فایل CSV ضبط‌شده را انتخاب کن.",
+            L("هنوز ضبطی دریافت نشده است. گوشی را روی کف بگذار و «ضبط با گوشی» را بزن، یا فایل CSV ضبط‌شده را انتخاب کن.",
+              "No recording yet. Place the phone on the floor and press 'Record with phone', or open a CSV file."),
             frame,
         )
         self.source_label.setObjectName("Hint")
         self.source_label.setWordWrap(True)
         lay.addWidget(self.source_label)
 
-        open_btn = QPushButton("انتخاب فایل ضبط (CSV)", frame)
-        open_btn.setObjectName("Secondary")
-        open_btn.clicked.connect(self.load_dialog)
-        lay.addWidget(open_btn)
+        self.open_btn = QPushButton(L("انتخاب فایل ضبط (CSV)", "Open recording file (CSV)"), frame)
+        self.open_btn.setObjectName("Secondary")
+        self.open_btn.clicked.connect(self.load_dialog)
+        lay.addWidget(self.open_btn)
 
         grid = QGridLayout()
         grid.setHorizontalSpacing(8)
@@ -241,7 +432,8 @@ class PulsePage(QWidget):
         self.system_combo.setMinimumContentsLength(10)
         self.system_combo.setFixedWidth(175)
         for key, (label, _coef, _expo, formula) in CODE_SYSTEMS.items():
-            self.system_combo.addItem(label, key)
+            display = CODE_LABELS_EN.get(key, label) if lang() == "en" else label
+            self.system_combo.addItem(display, key)
             self.system_combo.setItemData(
                 self.system_combo.count() - 1, formula, Qt.ItemDataRole.ToolTipRole
             )
@@ -259,14 +451,14 @@ class PulsePage(QWidget):
         field(grid, 4, "محور ضبط", self.axis_combo, "خودکار: افقی قوی‌تر (بین x و y). z عمودی است و برای پریود کنار گذاشته می‌شود")
         lay.addLayout(grid)
 
-        run_btn = QPushButton("تحلیل پریود", frame)
-        run_btn.setObjectName("Primary")
-        run_btn.clicked.connect(self.compute)
-        lay.addWidget(run_btn)
+        self.run_btn = QPushButton(L("تحلیل پریود", "Analyze period"), frame)
+        self.run_btn.setObjectName("Primary")
+        self.run_btn.clicked.connect(self.compute)
+        lay.addWidget(self.run_btn)
 
         exports = QHBoxLayout()
-        self.png_btn = QPushButton("کارت PNG", frame)
-        self.pdf_btn = QPushButton("گزارش PDF", frame)
+        self.png_btn = QPushButton(L("کارت PNG", "PNG card"), frame)
+        self.pdf_btn = QPushButton(L("گزارش PDF", "PDF report"), frame)
         self.png_btn.setObjectName("Secondary")
         self.pdf_btn.setObjectName("Secondary")
         self.png_btn.setEnabled(False)
@@ -278,8 +470,8 @@ class PulsePage(QWidget):
         lay.addLayout(exports)
 
         project = QHBoxLayout()
-        self.save_proj_btn = QPushButton("ذخیرهٔ پروژه", frame)
-        self.open_proj_btn = QPushButton("باز کردن پروژه", frame)
+        self.save_proj_btn = QPushButton(L("ذخیرهٔ پروژه", "Save project"), frame)
+        self.open_proj_btn = QPushButton(L("باز کردن پروژه", "Open project"), frame)
         self.save_proj_btn.setObjectName("Secondary")
         self.open_proj_btn.setObjectName("Secondary")
         self.save_proj_btn.clicked.connect(self.save_project)
@@ -288,10 +480,10 @@ class PulsePage(QWidget):
         project.addWidget(self.open_proj_btn)
         lay.addLayout(project)
 
-        repeat_btn = QPushButton("تکرارپذیری (چند ضبط)", frame)
-        repeat_btn.setObjectName("Secondary")
-        repeat_btn.clicked.connect(self.repeat_analysis)
-        lay.addWidget(repeat_btn)
+        self.repeat_btn = QPushButton(L("تکرارپذیری (چند ضبط)", "Repeatability (multi-recording)"), frame)
+        self.repeat_btn.setObjectName("Secondary")
+        self.repeat_btn.clicked.connect(self.repeat_analysis)
+        lay.addWidget(self.repeat_btn)
 
         lay.addStretch(1)
         lay.addWidget(
@@ -357,7 +549,7 @@ class PulsePage(QWidget):
 
         self.help_browser = QTextBrowser(frame)
         self.help_browser.setOpenExternalLinks(False)
-        self.help_browser.setHtml(HELP_HEAD)
+        self.help_browser.setHtml(help_head())
         self.help_browser.setStyleSheet(
             "QTextBrowser{background:#23262b;border:1px solid #3d4249;border-radius:13px;"
             "padding:10px;color:#e9ecef;font-size:10pt;}"
@@ -370,7 +562,7 @@ class PulsePage(QWidget):
         self.tabs.addTab(self.help_browser, "راهنما و شرایط استفاده")
         lay.addWidget(self.tabs, 1)
 
-        self.table = table(["کمیت", "مقدار"], frame)
+        self.table = table([L("کمیت", "Quantity"), L("مقدار", "Value")], frame)
         self.table.setMaximumHeight(104)
         lay.addWidget(self.table)
         return frame
@@ -387,19 +579,21 @@ class PulsePage(QWidget):
             url = server.start()
         except Exception as exc:
             server.deleteLater()
-            QMessageBox.warning(self, "ضبط با گوشی", f"سرور ضبط شروع نشد: {exc}")
+            QMessageBox.warning(self, L("ضبط با گوشی", "Record with phone"), L(f"سرور ضبط شروع نشد: {exc}", f"Recording server failed to start: {exc}"))
             return
         self.server = server
         self.url_label.setText(url)
         self.url_label.setVisible(True)
-        self.phone_btn.setText("ضبط با گوشی — توقف")
+        self.phone_btn.setText(L("ضبط با گوشی — توقف", "Record with phone — stop"))
         self.phone_btn.setObjectName("Secondary")
         self.phone_btn.style().unpolish(self.phone_btn)
         self.phone_btn.style().polish(self.phone_btn)
         self.verdict.setText(
-            "منتظر ضبط گوشی: آدرس بالا را در مرورگر گوشی باز کن و «شروع ضبط» را بزن."
+            L("منتظر ضبط گوشی: آدرس بالا را در مرورگر گوشی باز کن و «شروع ضبط» را بزن.",
+              "Waiting for phone recording: open the address above in the phone browser and press 'Start recording'.")
         )
-        self.status_message.emit(f"سرور ضبط فعال شد: {url} — منتظر گوشی…")
+        self.status_message.emit(L(f"سرور ضبط فعال شد: {url} — منتظر گوشی…",
+                                   f"Recording server started: {url} — waiting for phone…"))
 
     def stop_server(self) -> None:
         if self.server is not None:
@@ -407,7 +601,7 @@ class PulsePage(QWidget):
             self.server.deleteLater()
             self.server = None
         self.url_label.setVisible(False)
-        self.phone_btn.setText("ضبط با گوشی — شروع")
+        self.phone_btn.setText(L("ضبط با گوشی — شروع", "Record with phone — start"))
         self.phone_btn.setObjectName("Primary")
         self.phone_btn.style().unpolish(self.phone_btn)
         self.phone_btn.style().polish(self.phone_btn)
@@ -614,29 +808,29 @@ class PulsePage(QWidget):
         fill_table(
             self.table,
             [
-                ("فایل ضبط", analysis.source),
-                ("کد ردیابی", analysis.trace_id or "—"),
-                ("محور تحلیل", analysis.axis),
-                ("نرخ نمونه‌برداری (Hz)", round(analysis.fs_hz, 2)),
-                ("مدت ضبط (s)", round(analysis.duration_s, 1)),
-                ("بازهٔ جست‌وجو (Hz)", f"{analysis.f_min_hz:g} تا {analysis.f_max_hz:g}"),
-                ("فرکانس قله (Hz)", round(analysis.peak_hz, 3)),
-                ("پریود اندازه‌گیری‌شده (s)", round(analysis.peak_period_s, 3)),
-                ("تفکیک فرکانسی (Hz)", round(analysis.resolution_hz, 3)),
-                ("نسبت قله به زمینه (SNR)", round(analysis.snr, 1)),
-                ("کیفیت قله", analysis.quality),
+                (L("فایل ضبط", "Recording file"), analysis.source),
+                (L("کد ردیابی", "Trace id"), analysis.trace_id or "—"),
+                (L("محور تحلیل", "Analysis axis"), analysis.axis),
+                (L("نرخ نمونه‌برداری (Hz)", "Sampling rate (Hz)"), round(analysis.fs_hz, 2)),
+                (L("مدت ضبط (s)", "Recording length (s)"), round(analysis.duration_s, 1)),
+                (L("بازهٔ جست‌وجو (Hz)", "Search band (Hz)"), f"{analysis.f_min_hz:g} to {analysis.f_max_hz:g}"),
+                (L("فرکانس قله (Hz)", "Peak frequency (Hz)"), round(analysis.peak_hz, 3)),
+                (L("پریود اندازه‌گیری‌شده (s)", "Measured period (s)"), round(analysis.peak_period_s, 3)),
+                (L("تفکیک فرکانسی (Hz)", "Frequency resolution (Hz)"), round(analysis.resolution_hz, 3)),
+                (L("نسبت قله به زمینه (SNR)", "Peak-to-background (SNR)"), round(analysis.snr, 1)),
+                (L("کیفیت قله", "Peak quality"), analysis.quality),
                 (
-                    "کیفیت داده",
-                    "قابل اتکا" if analysis.data_ok else "غیرقابل اتکا — هشدار",
+                    L("کیفیت داده", "Data quality"),
+                    L("قابل اتکا", "Reliable") if analysis.data_ok else L("غیرقابل اتکا — هشدار", "Unreliable — warning"),
                 ),
-                ("سهم نمونه‌های ثابت", f"{analysis.flat_fraction * 100:.0f}٪"),
-                ("تعداد ضربه یا تکان", analysis.spike_events),
-                ("سیستم سازه", code.label),
-                ("رابطهٔ تجربی ۲۸۰۰", code.formula),
-                ("پریود تجربی (s)", round(code.period_s, 3)),
-                (f"سقف {CODE_CAP_FACTOR:g} برابر (s)", round(code.cap_s, 3)),
-                ("نسبت اندازه‌گیری به تجربی", round(comparison.ratio, 2)),
-                ("نتیجه", comparison.verdict),
+                (L("سهم نمونه‌های ثابت", "Constant samples share"), f"{analysis.flat_fraction * 100:.0f}%"),
+                (L("تعداد ضربه یا تکان", "Impacts/shocks"), analysis.spike_events),
+                (L("سیستم سازه", "Structural system"), code.label),
+                (L("رابطهٔ تجربی", "Empirical relation"), code.formula),
+                (L("پریود تجربی (s)", "Empirical period (s)"), round(code.period_s, 3)),
+                (L(f"سقف {CODE_CAP_FACTOR:g} برابر (s)", f"Cap {CODE_CAP_FACTOR:g}x (s)"), round(code.cap_s, 3)),
+                (L("نسبت اندازه‌گیری به تجربی", "Measured / empirical"), round(comparison.ratio, 2)),
+                (L("نتیجه", "Verdict"), comparison.verdict),
             ],
         )
 

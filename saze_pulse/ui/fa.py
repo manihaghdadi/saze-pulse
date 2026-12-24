@@ -60,12 +60,13 @@ def setup_matplotlib() -> None:
     from matplotlib import font_manager, rcParams
 
     # Load the bundled Vazirmatn font if present.
-    font_path = _bundle_dir() / "fonts" / "Vazirmatn-Regular.ttf"
-    if font_path.is_file():
-        try:
-            font_manager.fontManager.addfont(str(font_path))
-        except Exception:
-            pass
+    for _name in ("Vazirmatn-Regular.ttf", "Vazirmatn-Bold.ttf"):
+        font_path = _bundle_dir() / "fonts" / _name
+        if font_path.is_file():
+            try:
+                font_manager.fontManager.addfont(str(font_path))
+            except Exception:
+                pass
     preferred = (
         "Vazirmatn",
         "IRANSans",

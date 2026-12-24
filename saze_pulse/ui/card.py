@@ -22,6 +22,7 @@ from matplotlib.figure import Figure
 from matplotlib.patches import FancyBboxPatch, Rectangle
 
 from ..core import CodePeriod, PulseAnalysis, PulseComparison
+from ..i18n import L
 from .fa import setup_matplotlib
 
 setup_matplotlib()
@@ -80,7 +81,7 @@ def _draw_psd(ax, analysis: PulseAnalysis, code: CodePeriod, small: bool = False
         ax.spines[side].set_color("#4d545c")
     ax.tick_params(labelsize=7.5 if small else 8.0, colors=MUTED)
     label = 8.0 if small else 8.5
-    ax.set_xlabel("فرکانس (Hz)", fontsize=label, color=MUTED)
+    ax.set_xlabel(L("فرکانس (Hz)", "Frequency (Hz)"), fontsize=label, color=MUTED)
     ax.set_ylabel("PSD", fontsize=label, color=MUTED)
     ax.text(
         analysis.peak_hz,
@@ -120,9 +121,10 @@ def _card_figure(
     ax.set_ylim(0, 1)
 
     ax.add_patch(Rectangle((0, 0.952), 1, 0.048, facecolor=ACCENT, edgecolor="none"))
-    ax.text(0.955, 0.862, "نبض سازه", ha="right", va="center",
+    ax.text(0.955, 0.862, L("نبض سازه", "Saze Pulse"), ha="right", va="center",
             fontsize=24, fontweight="bold", color=NAVY)
-    ax.text(0.955, 0.803, "پریود پایهٔ ساختمان از ارتعاش محیطی — ضبط با گوشی موبایل",
+    ax.text(0.955, 0.803, L("پریود پایهٔ ساختمان از ارتعاش محیطی — ضبط با گوشی موبایل",
+                              "Building fundamental period from ambient vibration — phone recording"),
             ha="right", va="center", fontsize=9.5, color=MUTED)
     now = _dt.datetime.now().strftime("%Y-%m-%d")
     ax.text(0.045, 0.862, now, ha="left", va="center", fontsize=8.5, color=MUTED)
@@ -132,12 +134,13 @@ def _card_figure(
 
     box_w, box_h, gap, margin, y0 = 0.283, 0.235, 0.024, 0.045, 0.505
     cards = (
-        ("پریود اندازه‌گیری‌شده", f"{analysis.peak_period_s:.3f} s", ACCENT,
-         f"قلهٔ {analysis.peak_hz:.3f} Hz · محور {analysis.axis}"),
-        ("پریود تجربی ۲۸۰۰", f"{code.period_s:.3f} s", TEAL,
+        (L("پریود اندازه‌گیری‌شده", "Measured period"), f"{analysis.peak_period_s:.3f} s", ACCENT,
+         L(f"قلهٔ {analysis.peak_hz:.3f} Hz · محور {analysis.axis}",
+           f"peak {analysis.peak_hz:.3f} Hz · axis {analysis.axis}")),
+        (L("پریود تجربی", "Empirical code period"), f"{code.period_s:.3f} s", TEAL,
          f"{code.formula} · H = {code.height_m:g} m"),
-        ("نسبت به پریود تجربی", f"{comparison.ratio:.2f}×", _colors(comparison)[2],
-         f"سقف تحلیل: {comparison.cap_s:.3f} s"),
+        (L("نسبت به پریود تجربی", "Ratio to empirical"), f"{comparison.ratio:.2f}×", _colors(comparison)[2],
+         L(f"سقف تحلیل: {comparison.cap_s:.3f} s", f"analysis cap: {comparison.cap_s:.3f} s")),
     )
     for index, (label, value, color, sub) in enumerate(cards):
         x = 0.955 - (index + 1) * box_w - index * gap
@@ -158,7 +161,8 @@ def _card_figure(
     note = (
         comparison.note
         if analysis.data_ok
-        else "هشدار کیفیت داده: نتیجه قابل اتکا نیست — گوشی را روی کف سخت بگذار و دوباره ضبط کن"
+        else L("هشدار کیفیت داده: نتیجه قابل اتکا نیست — گوشی را روی کف سخت بگذار و دوباره ضبط کن",
+               "Data quality warning: result not reliable — place the phone on a hard floor and record again")
     )
     ax.text(0.5, pill_y - 0.032, note, ha="center", va="center",
             fontsize=8.2, color=MUTED if analysis.data_ok else "#ffb3b3")
@@ -168,7 +172,8 @@ def _card_figure(
 
     ax.plot([0.045, 0.955], [0.062, 0.062], color=GRID, linewidth=0.7)
     ax.text(0.955, 0.032,
-            "نبض سازه — ابزار غربالگری، جایگزین گزارش طراحی نیست",
+            L("نبض سازه — ابزار غربالگری، جایگزین گزارش طراحی نیست",
+              "Saze Pulse — screening tool, not a replacement for a design report"),
             ha="right", va="center", fontsize=7.6, color=MUTED)
     ax.text(0.045, 0.032, "saze-pulse", ha="left", va="center",
             fontsize=7.6, color=MUTED)
@@ -267,20 +272,21 @@ def _write_pdf_figure(
     ax.set_ylim(0, 1)
 
     ax.plot([LEFT, RIGHT], [0.952, 0.952], color=ACCENT, linewidth=1.2)
-    ax.text(RIGHT, 0.968, "گزارش نبض سازه — پریود پایهٔ ساختمان", ha="right", va="bottom",
+    ax.text(RIGHT, 0.968, L("گزارش نبض سازه — پریود پایهٔ ساختمان", "Saze Pulse report — building fundamental period"), ha="right", va="bottom",
             fontsize=15, color=ACCENT)
     now = _dt.datetime.now().strftime("%Y-%m-%d %H:%M")
     ax.text(RIGHT, 0.938,
-            f"ارتعاش محیطی با شتاب‌سنج گوشی | {now} | {source or analysis.source}",
+            L(f"ارتعاش محیطی با شتاب‌سنج گوشی | {now} | {source or analysis.source}",
+              f"Ambient vibration with phone accelerometer | {now} | {source or analysis.source}"),
             ha="right", va="bottom", fontsize=8.2, color=MUTED)
 
     # summary boxes, right to left
     y = 0.900
     boxes = (
-        ("پریود اندازه‌گیری‌شده (s)", f"{analysis.peak_period_s:.3f}"),
-        ("پریود تجربی ۲۸۰۰ (s)", f"{code.period_s:.3f}"),
-        ("نسبت به تجربی", f"{comparison.ratio:.2f}"),
-        ("سقف ۱٫۴ برابر (s)", f"{comparison.cap_s:.3f}"),
+        (L("پریود اندازه‌گیری‌شده (s)", "Measured period (s)"), f"{analysis.peak_period_s:.3f}"),
+        (L("پریود تجربی (s)", "Empirical code period (s)"), f"{code.period_s:.3f}"),
+        (L("نسبت به تجربی", "Ratio to empirical"), f"{comparison.ratio:.2f}"),
+        (L("سقف ۱٫۴ برابر (s)", "Analysis cap 1.4x (s)"), f"{comparison.cap_s:.3f}"),
     )
     box_h = 0.062
     box_w = (RIGHT - LEFT) / len(boxes)
@@ -310,45 +316,46 @@ def _write_pdf_figure(
     pdf_note = (
         comparison.note
         if analysis.data_ok
-        else "هشدار کیفیت داده: نتیجه قابل اتکا نیست — گوشی را روی کف سخت بگذار و دوباره ضبط کن"
+        else L("هشدار کیفیت داده: نتیجه قابل اتکا نیست — گوشی را روی کف سخت بگذار و دوباره ضبط کن",
+               "Data quality warning: result not reliable — place the phone on a hard floor and record again")
     )
     ax.text(0.5, y - 0.039, pdf_note, ha="center", va="center",
             fontsize=7.8, color=text)
     y -= pill_h + 0.020
 
-    y = _section(ax, y, "مشخصات ضبط و تحلیل")
+    y = _section(ax, y, L("مشخصات ضبط و تحلیل", "Recording and analysis details"))
     rows = [
-        ("فایل ضبط", analysis.source),
-        ("کد ردیابی", analysis.trace_id or "—"),
-        ("محور تحلیل", analysis.axis),
-        ("نرخ نمونه‌برداری (Hz)", f"{analysis.fs_hz:.2f}"),
-        ("مدت ضبط (s)", f"{analysis.duration_s:.1f}"),
-        ("نمونه پس از بازنمونه‌برداری", str(analysis.n_samples)),
-        ("RMS شتاب (m/s²)", f"{analysis.rms_ms2:.5f}"),
-        ("بازهٔ جست‌وجو (Hz)", f"{analysis.f_min_hz:g} تا {analysis.f_max_hz:g}"),
-        ("فرکانس قله (Hz)", f"{analysis.peak_hz:.3f}"),
-        ("پریود اندازه‌گیری‌شده (s)", f"{analysis.peak_period_s:.3f}"),
-        ("تفکیک فرکانسی (Hz)", f"{analysis.resolution_hz:.3f}"),
-        ("نسبت قله به زمینه (SNR)", f"{analysis.snr:.1f}"),
-        ("کیفیت قله", analysis.quality),
+        (L("فایل ضبط", "Recording file"), analysis.source),
+        (L("کد ردیابی", "Trace id"), analysis.trace_id or "—"),
+        (L("محور تحلیل", "Analysis axis"), analysis.axis),
+        (L("نرخ نمونه‌برداری (Hz)", "Sampling rate (Hz)"), f"{analysis.fs_hz:.2f}"),
+        (L("مدت ضبط (s)", "Recording length (s)"), f"{analysis.duration_s:.1f}"),
+        (L("نمونه پس از بازنمونه‌برداری", "Samples after resampling"), str(analysis.n_samples)),
+        (L("RMS شتاب (m/s²)", "RMS acceleration (m/s²)"), f"{analysis.rms_ms2:.5f}"),
+        (L("بازهٔ جست‌وجو (Hz)", "Search band (Hz)"), f"{analysis.f_min_hz:g} to {analysis.f_max_hz:g}"),
+        (L("فرکانس قله (Hz)", "Peak frequency (Hz)"), f"{analysis.peak_hz:.3f}"),
+        (L("پریود اندازه‌گیری‌شده (s)", "Measured period (s)"), f"{analysis.peak_period_s:.3f}"),
+        (L("تفکیک فرکانسی (Hz)", "Frequency resolution (Hz)"), f"{analysis.resolution_hz:.3f}"),
+        (L("نسبت قله به زمینه (SNR)", "Peak-to-background (SNR)"), f"{analysis.snr:.1f}"),
+        (L("کیفیت قله", "Peak quality"), analysis.quality),
     ]
-    y = _table(ax, y, ["مقدار", "کمیت"], [[value, key] for key, value in rows],
+    y = _table(ax, y, [L("مقدار", "Value"), L("کمیت", "Quantity")], [[value, key] for key, value in rows],
                [2.4, 2.2])
     y -= 0.018
-    y = _section(ax, y, "مقایسه با استاندارد ۲۸۰۰ (ویرایش پنجم)")
+    y = _section(ax, y, L("مقایسه با استاندارد", "Comparison with seismic code"))
     code_rows = [
-        ("سیستم سازه", code.label),
-        ("ارتفاع ساختمان H (m)", f"{code.height_m:g}"),
-        ("رابطهٔ تجربی", code.formula),
-        ("پریود تجربی (s)", f"{code.period_s:.3f}"),
-        ("سقف تحلیل: ۱٫۴ برابر تجربی (s)", f"{code.cap_s:.3f}"),
-        ("نسبت اندازه‌گیری به تجربی", f"{comparison.ratio:.2f}"),
+        (L("سیستم سازه", "Structural system"), code.label),
+        (L("ارتفاع ساختمان H (m)", "Building height H (m)"), f"{code.height_m:g}"),
+        (L("رابطهٔ تجربی", "Empirical relation"), code.formula),
+        (L("پریود تجربی (s)", "Empirical period (s)"), f"{code.period_s:.3f}"),
+        (L("سقف تحلیل: ۱٫۴ برابر تجربی (s)", "Analysis cap: 1.4x empirical (s)"), f"{code.cap_s:.3f}"),
+        (L("نسبت اندازه‌گیری به تجربی", "Measured / empirical"), f"{comparison.ratio:.2f}"),
     ]
-    y = _table(ax, y, ["مقدار", "کمیت"], [[value, key] for key, value in code_rows],
+    y = _table(ax, y, [L("مقدار", "Value"), L("کمیت", "Quantity")], [[value, key] for key, value in code_rows],
                [2.4, 2.2])
     y -= 0.018
 
-    y = _section(ax, y, "طیف چگالی قدرت (PSD)")
+    y = _section(ax, y, L("طیف چگالی قدرت (PSD)", "Power spectral density (PSD)"))
     chart_h = 0.150
     chart = fig.add_axes([LEFT, y - chart_h, RIGHT - LEFT, chart_h])
     _draw_psd(chart, analysis, code, small=True)
