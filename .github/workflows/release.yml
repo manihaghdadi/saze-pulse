@@ -1,0 +1,52 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to build and release"
+        required: true
+        default: "v1.0.0"
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+      - name: Build executable
+        run: pyinstaller --noconfirm --clean --windowed --name SazePulse --onedir --add-data "saze_pulse/web;saze_pulse/web" main.py
+      - name: Zip artifact
+        shell: pwsh
+        run: |
+          Compress-Archive -Path dist/SazePulse -DestinationPath "SazePulse-${{ github.ref_name }}-win64.zip" -Force
+      - name: Create or update release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          files: "SazePulse-${{ github.ref_name }}-win64.zip"
+          body: |
+            نسخهٔ نبض سازه
+
+            - ضبط لرزش با گوشی از طریق صفحهٔ وب محلی (HTTPS)
+            - تحلیل طیف چگالی قدرت (Welch) و پیدا کردن قله
+            - مقایسه با پریود تجربی استاندارد ۲۸۰۰ ویرایش پنجم و سقف ۱٫۴ برابر
+            - هشدار کیفیت داده (نمونه‌های ثابت و ضربه‌های زیاد)
+            - تب «راهنما و شرایط استفاده»
+            - خروجی کارت PNG و گزارش PDF
+
+            فایل `SazePulse-...-win64.zip` را باز کنید و `SazePulse.exe` را اجرا کنید.
+            نیازی به نصب پایتون نیست.
+
+            این ابزار غربالگری است، نه گزارش طراحی.
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
