@@ -1,5 +1,10 @@
 # نبض سازه — Saze Pulse
 
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
+[![Version](https://img.shields.io/badge/version-1.0.2-e04fb0)](https://github.com/manihaghdadi/saze-pulse/releases)
+[![Tests](https://img.shields.io/badge/tests-21%20passing-3ecf8e)](https://github.com/manihaghdadi/saze-pulse/actions)
+[![Python](https://img.shields.io/badge/python-3.10%2B-3776ab)](https://www.python.org/)
+
 برنامهٔ ویندوزی برای تخمین **پریود پایهٔ ساختمان** از لرزش محیطی که با شتاب‌سنج گوشی
 موبایل ضبط می‌شود و مقایسهٔ آن با پریود تجربی **استاندارد ۲۸۰۰ (ویرایش پنجم)**.
 
@@ -14,6 +19,13 @@
 - هشدار **کیفیت داده**: نمونه‌های ثابت (دقت کم سنسور) و ضربه‌های زیاد در سیگنال.
 - تب «راهنما و شرایط استفاده» با توضیح کامل همهٔ ورودی‌ها برای کاربران غیرمتخصص.
 - رابط کاربری فارسی و راست‌به‌چپ با تم تیره.
+
+## تصاویر
+
+![کارت نمونه](docs/images/card-sample.png)
+![صفحهٔ اصلی](docs/images/main-window.png)
+
+(تصاویر نمونه پس از اجرای برنامه در پوشهٔ `docs/images/` قرار می‌گیرند.)
 
 ## نصب و اجرا از سورس
 
