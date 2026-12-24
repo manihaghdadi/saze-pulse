@@ -15,3 +15,6 @@ __pycache__/
 *.pem
 cert-ip.txt
 pulse-phone.csv
+
+# AI agent local config (generated, not portable)
+.claude/
