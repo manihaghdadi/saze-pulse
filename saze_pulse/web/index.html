@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>نبض سازه — ضبط ارتعاش با گوشی</title>
+<style>
+  :root {
+    --navy:#f1f3f5; --ink:#1f2226; --accent:#e04fb0; --muted:#9aa1a9; --line:#3d4249;
+    --bg:#1f2226; --card:#2b2f34; --ok:#7fe0b0; --warn:#f0c56b;
+  }
+  * { box-sizing:border-box; }
+  body {
+    margin:0; background:var(--bg); color:var(--navy);
+    font-family: Vazirmatn, Tahoma, "Segoe UI", sans-serif; font-size:15px; line-height:1.8;
+  }
+  .wrap { max-width:760px; margin:0 auto; padding:18px 16px 40px; }
+  header h1 { margin:6px 0 2px; font-size:24px; }
+  header p { margin:0 0 14px; color:var(--muted); font-size:13.5px; }
+  .card {
+    background:var(--card); border:1px solid var(--line); border-radius:20px;
+    padding:16px; margin:12px 0; box-shadow:0 1px 2px rgba(18,38,63,.04);
+  }
+  h2 { font-size:16px; margin:0 0 10px; }
+  .steps { margin:0; padding-right:18px; color:var(--muted); font-size:13.5px; }
+  .steps li { margin:3px 0; }
+  .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  button {
+    font-family:inherit; font-size:15px; border-radius:14px; border:1px solid var(--line);
+    background:#33373d; color:var(--navy); padding:9px 16px; cursor:pointer;
+  }
+  button.primary { background:var(--accent); color:#fff; border-color:var(--accent); font-weight:700; }
+  button:disabled { opacity:.45; cursor:default; }
+  button.chip { padding:7px 12px; font-size:13.5px; }
+  button.chip.on { background:var(--accent); color:#fff; border-color:var(--accent); }
+  .timer { font-size:40px; font-weight:700; letter-spacing:1px; direction:ltr; text-align:center; }
+  .stats { display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; margin-top:10px; }
+  .stat { background:#33373d; border:1px solid var(--line); border-radius:14px; padding:8px 10px; text-align:center; }
+  .stat b { display:block; font-size:17px; direction:ltr; }
+  .stat span { font-size:12px; color:var(--muted); }
+  canvas { width:100%; height:170px; background:#24272c; border:1px solid var(--line); border-radius:14px; }
+  #status { min-height:24px; color:var(--muted); font-size:13.5px; margin-top:8px; }
+  .warn {
+    background:#3a3020; border:1px solid #5e4a22; color:var(--warn);
+    border-radius:14px; padding:10px 14px; font-size:13px; margin:10px 0;
+  }
+  .ok { background:#1e3a31; border:1px solid #2f6b52; color:var(--ok); border-radius:14px; padding:10px 14px; font-size:13px; margin:10px 0; }
+  .muted { color:var(--muted); font-size:12.5px; }
+  .mono { direction:ltr; text-align:left; }
+  footer { color:var(--muted); font-size:12px; text-align:center; margin-top:18px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>نبض سازه</h1>
+    <p>ضبط ارتعاش محیطی با گوشی، برای پیدا کردن پریود طبیعی ساختمان</p>
+  </header>
+
+  <div class="card">
+    <h2>چطور کار می‌کند؟</h2>
+    <ol class="steps">
+      <li>گوشی را <b>صاف روی کف</b> بالاترین طبقه (کنار ستون یا میان‌دیوار) بگذار؛ گوشی نباید روی میز یا سطح شل باشد.</li>
+      <li>در همین صفحه مدت ضبط را انتخاب کن و «شروع ضبط» را بزن. دست به گوشی نزن و در ۳ متری آن راه نرو.</li>
+      <li>پس از پایان، داده <b>خودکار</b> به برنامهٔ «نبض سازه» روی کامپیوتر فرستاده می‌شود و نتیجه همان‌جا نمایش داده می‌شود. اگر برنامه باز نبود، «دانلود CSV» را بزن.</li>
+    </ol>
+    <p class="muted" style="margin:8px 0 0">این صفحه از برنامهٔ «نبض سازه» روی همان کامپیوتر باز می‌شود. اگر مرورگر هشدار گواهی داد، «پیشرفته» و سپس «ادامه» را بزن. گوشی باید تا پایان ضبط روی صفحه بماند (صفحه خواب نرود).</p>
+  </div>
+
+  <div id="warnBox" class="warn" hidden></div>
+  <div id="okBox" class="ok" hidden></div>
+
+  <div class="card">
+    <h2>ضبط</h2>
+    <div class="row" style="margin-bottom:10px">
+      <span class="muted">مدت:</span>
+      <button class="chip" data-sec="30">۳۰ ثانیه</button>
+      <button class="chip on" data-sec="60">۶۰ ثانیه</button>
+      <button class="chip" data-sec="120">۱۲۰ ثانیه</button>
+    </div>
+    <div class="timer" id="timer">00:00</div>
+    <div class="row" style="justify-content:center; margin-top:8px">
+      <button class="primary" id="startBtn">شروع ضبط</button>
+      <button id="stopBtn" disabled>پایان ضبط</button>
+    </div>
+    <div id="status">آماده.</div>
+    <canvas id="chart" width="720" height="170"></canvas>
+    <div class="stats">
+      <div class="stat"><b id="sCount">0</b><span>نمونه</span></div>
+      <div class="stat"><b id="sRate">—</b><span>نمونه/ثانیه</span></div>
+      <div class="stat"><b id="sPeak">—</b><span>بیشینهٔ |a| افقی (m/s²)</span></div>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <button class="primary" id="saveBtn" disabled>دانلود CSV (پشتیبان)</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>حالت نمونه (بدون گوشی)</h2>
+    <p class="muted" style="margin:0 0 10px">برای تمرین یا ویدیوی آموزشی: یک سیگنال مصنوعی ۳۰ ثانیه‌ای با قلهٔ ۳٫۲ هرتز (پریود ۰٫۳۱۲۵ ثانیه) ساخته می‌شود. این داده واقعی نیست.</p>
+    <button id="demoBtn">ساخت نمونهٔ مصنوعی</button>
+  </div>
+
+  <footer>نبض سازه — ابزار غربالگری؛ جایگزین گزارش طراحی نیست.</footer>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var DEMO_HZ = 3.2;        // dominant frequency of the synthetic demo signal
+  var DEMO_SECONDS = 30;
+  var DEMO_FS = 50;
+
+  var samples = [];          // [t_device_s, ax, ay, az] in m/s^2
+  var recording = false;
+  var durationSec = 60;
+  var recStart = 0;
+  var tickTimer = null;
+  var isDemo = false;
+
+  var $ = function (id) { return document.getElementById(id); };
+  var startBtn = $("startBtn"), stopBtn = $("stopBtn"), saveBtn = $("saveBtn");
+  var demoBtn = $("demoBtn"), statusEl = $("status"), timerEl = $("timer");
+  var warnBox = $("warnBox"), okBox = $("okBox");
+  var canvas = $("chart"), ctx = canvas.getContext("2d");
+
+  function showWarn(text) { warnBox.textContent = text; warnBox.hidden = false; }
+  function hideWarn() { warnBox.hidden = true; }
+  function showOk(text) { okBox.textContent = text; okBox.hidden = false; }
+  function hideOk() { okBox.hidden = true; }
+  function setStatus(text) { statusEl.textContent = text; }
+
+  function fmtTime(sec) {
+    sec = Math.max(0, Math.floor(sec));
+    var m = String(Math.floor(sec / 60)).padStart(2, "0");
+    var s = String(sec % 60).padStart(2, "0");
+    return m + ":" + s;
+  }
+
+  function updateStats() {
+    $("sCount").textContent = String(samples.length);
+    if (samples.length > 5) {
+      var t0 = samples[0][0], t1 = samples[samples.length - 1][0];
+      var rate = (t1 - t0) > 0 ? (samples.length - 1) / (t1 - t0) : 0;
+      $("sRate").textContent = rate.toFixed(1);
+    }
+    var peak = 0;
+    for (var i = Math.max(0, samples.length - 400); i < samples.length; i++) {
+      var s = samples[i];
+      var h = Math.sqrt(s[1] * s[1] + s[2] * s[2]);
+      if (h > peak) peak = h;
+    }
+    $("sPeak").textContent = samples.length ? peak.toFixed(4) : "—";
+  }
+
+  function drawChart() {
+    var w = canvas.width, h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = "#24272c"; ctx.fillRect(0, 0, w, h);
+    if (samples.length < 2) {
+      ctx.fillStyle = "#6b737c"; ctx.font = "13px Tahoma"; ctx.textAlign = "center";
+      ctx.fillText("نمودار در حین ضبط اینجا رسم می‌شود", w / 2, h / 2);
+      return;
+    }
+    var tEnd = samples[samples.length - 1][0];
+    var span = 5;  // show the last 5 seconds
+    var start = Math.max(0, samples.length - Math.ceil(span * 80));
+    var peak = 1e-6;
+    for (var i = start; i < samples.length; i++) {
+      var s = samples[i], m = Math.sqrt(s[1] * s[1] + s[2] * s[2]);
+      if (m > peak) peak = m;
+    }
+    peak *= 1.15;
+    ctx.strokeStyle = "#e04fb0"; ctx.lineWidth = 1.4; ctx.beginPath();
+    var first = true;
+    for (var j = start; j < samples.length; j++) {
+      var q = samples[j];
+      var x = ((q[0] - (tEnd - span)) / span) * w;
+      if (x < 0) continue;
+      var y = h / 2 - (Math.sqrt(q[1] * q[1] + q[2] * q[2]) / peak) * (h / 2 - 8);
+      if (first) { ctx.moveTo(x, y); first = false; } else { ctx.lineTo(x, y); }
+    }
+    ctx.stroke();
+    ctx.fillStyle = "#6b737c"; ctx.font = "11px Tahoma"; ctx.textAlign = "left";
+    ctx.fillText("|a افقی| — ۵ ثانیهٔ آخر", 8, 14);
+  }
+
+  async function askPermission() {
+    if (typeof DeviceMotionEvent !== "undefined" &&
+        typeof DeviceMotionEvent.requestPermission === "function") {
+      try {
+        var result = await DeviceMotionEvent.requestPermission();
+        return result === "granted";
+      } catch (err) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  function onMotion(event) {
+    if (!recording || isDemo) return;
+    var a = event.accelerationIncludingGravity || event.acceleration;
+    if (!a || a.x === null || a.x === undefined ||
+        a.y === null || a.y === undefined || a.z === null || a.z === undefined) return;
+    samples.push([event.timeStamp / 1000, a.x, a.y, a.z]);
+    if (samples.length % 10 === 0) {
+      updateStats();
+      drawChart();
+    }
+  }
+
+  function tick() {
+    if (!recording) return;
+    if (isDemo) return;
+    var elapsed = (performance.now() - recStart) / 1000;
+    timerEl.textContent = fmtTime(elapsed);
+    if (elapsed >= durationSec) finish();
+  }
+
+  async function start() {
+    hideWarn(); hideOk();
+    if (!isDemo) {
+      if (!window.isSecureContext) {
+        showWarn("این صفحه در زمینهٔ ناامن (HTTP) باز شده است و مرورگر اجازهٔ دسترسی به حسگر نمی‌دهد. صفحه را از نسخهٔ HTTPS یا localhost باز کن.");
+        return;
+      }
+      var granted = await askPermission();
+      if (!granted) {
+        showWarn("دسترسی به حسگر حرکت رد شد. در تنظیمات مرورگر اجازه بده یا صفحه را دوباره باز کن.");
+        return;
+      }
+      if (typeof DeviceMotionEvent === "undefined") {
+        showWarn("این مرورگر از حسگر حرکت پشتیبانی نمی‌کند؛ از Chrome اندروید یا Safari آیفون استفاده کن.");
+        return;
+      }
+    }
+    samples = [];
+    recording = true;
+    recStart = performance.now();
+    startBtn.disabled = true;
+    stopBtn.disabled = false;
+    saveBtn.disabled = true;
+    setStatus(isDemo ? "در حال ساخت نمونهٔ مصنوعی…" : "در حال ضبط… گوشی را تکان نده.");
+    window.addEventListener("devicemotion", onMotion);
+    tickTimer = setInterval(tick, 100);
+    updateStats();
+    drawChart();
+  }
+
+  function finish() {
+    if (!recording) return;
+    recording = false;
+    window.removeEventListener("devicemotion", onMotion);
+    if (tickTimer) { clearInterval(tickTimer); tickTimer = null; }
+    startBtn.disabled = false;
+    stopBtn.disabled = true;
+    updateStats();
+    drawChart();
+    if (samples.length < 64) {
+      setStatus("نمونهٔ کافی ثبت نشد (" + samples.length + " نمونه). دوباره تلاش کن.");
+      saveBtn.disabled = true;
+      return;
+    }
+    var dur = samples[samples.length - 1][0] - samples[0][0];
+    timerEl.textContent = fmtTime(dur);
+    setStatus("ضبط تمام شد: " + samples.length + " نمونه در " + dur.toFixed(1) + " ثانیه. در حال فرستادن به برنامه…");
+    saveBtn.disabled = false;
+    uploadToApp();
+  }
+
+  async function uploadToApp() {
+    if (isDemo) return;
+    try {
+      var res = await fetch("/upload", {
+        method: "POST",
+        headers: { "Content-Type": "text/csv;charset=utf-8" },
+        body: csvText()
+      });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      setStatus("داده به برنامهٔ «نبض سازه» روی کامپیوتر رسید.");
+      showOk("داده فرستاده شد؛ نتیجه و کارت خروجی را روی صفحهٔ کامپیوتر ببین.");
+    } catch (err) {
+      showWarn("ارسال خودکار به برنامه انجام نشد. برنامه را باز کن و دوباره دکمهٔ ضبط را در آن بزن، یا فایل CSV را دانلود کن.");
+    }
+  }
+
+  function csvText() {
+    var t0 = samples[0][0];
+    var lines = [
+      "# saze-pulse v1",
+      "# unit=ms2",
+      "# device=" + navigator.userAgent.replace(/[,\r\n]+/g, " ").slice(0, 160),
+      "# duration_s=" + (samples[samples.length - 1][0] - t0).toFixed(3),
+      "# sample_count=" + samples.length,
+      "t_s,ax,ay,az"
+    ];
+    for (var i = 0; i < samples.length; i++) {
+      var s = samples[i];
+      lines.push([
+        (s[0] - t0).toFixed(4),
+        s[1].toFixed(4), s[2].toFixed(4), s[3].toFixed(4)
+      ].join(","));
+    }
+    return lines.join("\n") + "\n";
+  }
+
+  function fileName() {
+    var d = new Date();
+    var p = function (n) { return String(n).padStart(2, "0"); };
+    return "pulse-" + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + "-" +
+      p(d.getHours()) + p(d.getMinutes()) + ".csv";
+  }
+
+  function saveCsv() {
+    var blob = new Blob([csvText()], { type: "text/csv;charset=utf-8" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url; a.download = fileName();
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+    setStatus("دانلود شروع شد: " + fileName());
+  }
+
+  function runDemo() {
+    hideWarn(); hideOk();
+    recording = false;
+    window.removeEventListener("devicemotion", onMotion);
+    if (tickTimer) { clearInterval(tickTimer); tickTimer = null; }
+    isDemo = true;
+    samples = [];
+    // Deterministic pseudo-random noise so repeated demos look the same.
+    var seed = 12345;
+    function rnd() { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff - 0.5; }
+    var total = DEMO_SECONDS * DEMO_FS;
+    for (var i = 0; i < total; i++) {
+      var t = i / DEMO_FS;
+      var envelope = 0.75 + 0.25 * Math.sin(2 * Math.PI * 0.05 * t);
+      var ax = envelope * 0.012 * Math.sin(2 * Math.PI * DEMO_HZ * t) +
+               0.004 * Math.sin(2 * Math.PI * 1.3 * t + 0.4) + 0.0015 * rnd();
+      var ay = envelope * 0.010 * Math.cos(2 * Math.PI * DEMO_HZ * t + 0.3) +
+               0.003 * Math.sin(2 * Math.PI * 1.3 * t + 1.1) + 0.0015 * rnd();
+      var az = 9.80665 + 0.02 * rnd();
+      samples.push([t, ax, ay, az]);
+    }
+    timerEl.textContent = fmtTime(DEMO_SECONDS);
+    updateStats();
+    drawChart();
+    setStatus("نمونهٔ مصنوعی ساخته شد: " + samples.length + " نمونه، ۳۰ ثانیه، قلهٔ ۳٫۲ هرتز (پریود ۰٫۳۱۲۵ ثانیه).");
+    saveBtn.disabled = false;
+    startBtn.disabled = false;
+    stopBtn.disabled = true;
+    isDemo = false;
+    showOk("این داده مصنوعی است؛ برای ضبط واقعی دکمهٔ «شروع ضبط» را بزن.");
+  }
+
+  startBtn.addEventListener("click", start);
+  stopBtn.addEventListener("click", finish);
+  saveBtn.addEventListener("click", saveCsv);
+  demoBtn.addEventListener("click", runDemo);
+
+  var chips = document.querySelectorAll("button.chip[data-sec]");
+  for (var c = 0; c < chips.length; c++) {
+    chips[c].addEventListener("click", function (ev) {
+      if (recording) return;
+      durationSec = Number(ev.currentTarget.getAttribute("data-sec"));
+      for (var k = 0; k < chips.length; k++) chips[k].classList.remove("on");
+      ev.currentTarget.classList.add("on");
+      timerEl.textContent = fmtTime(durationSec);
+      setStatus("مدت ضبط: " + durationSec + " ثانیه.");
+    });
+  }
+
+  if (!window.isSecureContext) {
+    showWarn("این صفحه در HTTPS باز نشده است؛ ضبط با حسگر گوشی فقط در HTTPS (یا localhost) کار می‌کند. حالت نمونه در همین صفحه کار می‌کند.");
+  }
+  timerEl.textContent = fmtTime(durationSec);
+  drawChart();
+})();
+</script>
+</body>
+</html>

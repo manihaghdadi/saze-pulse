@@ -1,0 +1,17 @@
+# build output
+build/
+dist/
+.venv_build/
+*.spec
+
+# python
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+.venv/
+
+# local recordings and secrets
+*.pem
+cert-ip.txt
+pulse-phone.csv
