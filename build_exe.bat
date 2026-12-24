@@ -1,5 +1,5 @@
 @rem Copyright (c) 2026 Mani Haghdadi
-@rem SPDX-License-Identifier: MIT
+@rem SPDX-License-Identifier: GPL-3.0-or-later
 @rem Project: Saze Pulse — https://github.com/manihaghdadi/saze-pulse
 
 @echo off
