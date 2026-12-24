@@ -116,6 +116,7 @@
   var DEMO_FS = 50;
 
   var samples = [];          // [t_device_s, ax, ay, az] in m/s^2
+  var uploadToken = (new URLSearchParams(window.location.search)).get("token") || "";
   var recording = false;
   var durationSec = 60;
   var recStart = 0;
@@ -276,7 +277,7 @@
   async function uploadToApp() {
     if (isDemo) return;
     try {
-      var res = await fetch("/upload", {
+      var res = await fetch("/upload?token=" + encodeURIComponent(uploadToken), {
         method: "POST",
         headers: { "Content-Type": "text/csv;charset=utf-8" },
         body: csvText()

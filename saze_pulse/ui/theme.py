@@ -13,7 +13,10 @@ cards/tags (teal, yellow, purple, green) on a dark canvas.
 
 from __future__ import annotations
 
-from PySide6.QtGui import QColor, QFont, QPalette
+import sys
+from pathlib import Path
+
+from PySide6.QtGui import QColor, QFont, QFontDatabase, QPalette
 from PySide6.QtWidgets import QApplication
 
 PALETTE = {
@@ -45,7 +48,7 @@ PALETTE = {
     ],
 }
 
-FONT_FAMILY = '"Segoe UI", "Tahoma", "Arial", sans-serif'
+FONT_FAMILY = '"Vazirmatn", "Segoe UI", "Tahoma", "Arial", sans-serif'
 
 APP_QSS = f"""
 * {{
@@ -356,13 +359,35 @@ def dark_palette() -> QPalette:
 light_palette = dark_palette
 
 
+def _bundle_dir() -> Path:
+    if hasattr(sys, "_MEIPASS"):
+        return Path(sys._MEIPASS)
+    return Path(__file__).resolve().parents[2]
+
+
+def _load_bundled_font() -> str:
+    """Load the bundled Vazirmatn font and return its family name."""
+    path = _bundle_dir() / "fonts" / "Vazirmatn-Regular.ttf"
+    if path.is_file():
+        font_id = QFontDatabase.addApplicationFont(str(path))
+        if font_id >= 0:
+            families = QFontDatabase.applicationFontFamilies(font_id)
+            if families:
+                bold_path = _bundle_dir() / "fonts" / "Vazirmatn-Bold.ttf"
+                if bold_path.is_file():
+                    QFontDatabase.addApplicationFont(str(bold_path))
+                return families[0]
+    return "Segoe UI"
+
+
 def apply_theme(app: QApplication, *, direction_rtl: bool = True) -> None:
     """Apply the whole visual identity of the app to ``app``."""
     from PySide6.QtCore import Qt
 
+    family = _load_bundled_font()
     app.setStyle("Fusion")
     app.setPalette(dark_palette())
-    app.setFont(QFont("Segoe UI", 10))
+    app.setFont(QFont(family, 10))
     if direction_rtl:
         app.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
     app.setStyleSheet(APP_QSS)

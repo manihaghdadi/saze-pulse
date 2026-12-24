@@ -322,7 +322,7 @@ class PhoneUploadTest(unittest.TestCase):
         url = server.start()
         try:
             self.assertTrue(url.startswith("https://"))
-            self.assertTrue(url.endswith("/"))
+            self.assertIn("token=", url)
             context = ssl._create_unverified_context()
             with urllib.request.urlopen(url, context=context, timeout=10) as resp:
                 html = resp.read().decode("utf-8")
@@ -330,8 +330,9 @@ class PhoneUploadTest(unittest.TestCase):
             self.assertIn("/upload", html)
 
             payload = "# saze-pulse v1\n# unit=ms2\nt_s,ax,ay,az\n0,0,0,9.8\n"
+            upload_url = url.split("?", 1)[0].rstrip("/") + "/upload?token=" + server.token
             request = urllib.request.Request(
-                url + "upload",
+                upload_url,
                 data=payload.encode("utf-8"),
                 headers={"Content-Type": "text/csv"},
                 method="POST",

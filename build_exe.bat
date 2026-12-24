@@ -18,7 +18,7 @@ python -m pip install -r requirements.txt pyinstaller
 if errorlevel 1 goto :error
 
 echo [3/4] Building the executable (may take a few minutes)...
-pyinstaller --noconfirm --clean --windowed --name SazePulse --onedir --add-data "saze_pulse\web;saze_pulse\web" main.py
+pyinstaller --noconfirm --clean --windowed --name SazePulse --onedir --add-data "saze_pulse\web;saze_pulse\web" --add-data "fonts;fonts" main.py
 if errorlevel 1 goto :error
 
 echo.

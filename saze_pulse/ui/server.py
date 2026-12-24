@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import datetime as _dt
 import ipaddress
+import secrets
 import os
 import shutil
 import socket
@@ -134,6 +135,11 @@ def ensure_certificate(ip_text: str) -> tuple[Path, Path]:
     except ImportError:
         _make_cert_with_openssl(cert, key, ip_text)
     marker.write_text(ip_text, encoding="utf-8")
+    try:
+        os.chmod(cert, 0o600)
+        os.chmod(key, 0o600)
+    except OSError:
+        pass
     return cert, key
 
 
@@ -154,9 +160,20 @@ class _Handler(BaseHTTPRequestHandler):
         except OSError:
             pass
 
+    def _token_ok(self, owner: "RecordingServer") -> bool:
+        from urllib.parse import parse_qs, urlparse
+
+        query = parse_qs(urlparse(self.path).query)
+        supplied = (query.get("token") or [""])[0]
+        return bool(owner.token) and secrets.compare_digest(supplied, owner.token)
+
     def do_GET(self) -> None:  # noqa: N802 - http.server API
+        owner: RecordingServer = self.server.owner  # type: ignore[attr-defined]
         path = self.path.split("?", 1)[0]
         if path in ("/", "/index.html"):
+            if not self._token_ok(owner):
+                self._send(403, b"forbidden", "text/plain; charset=utf-8")
+                return
             page = WEB_DIR / "index.html"
             if not page.is_file():
                 self._send(404, b"page not found", "text/plain; charset=utf-8")
@@ -166,8 +183,12 @@ class _Handler(BaseHTTPRequestHandler):
         self._send(404, b"not found", "text/plain; charset=utf-8")
 
     def do_POST(self) -> None:  # noqa: N802 - http.server API
+        owner: RecordingServer = self.server.owner  # type: ignore[attr-defined]
         if self.path.split("?", 1)[0] != "/upload":
             self._send(404, b"not found", "text/plain; charset=utf-8")
+            return
+        if not self._token_ok(owner):
+            self._send(403, b"forbidden", "text/plain; charset=utf-8")
             return
         try:
             length = int(self.headers.get("Content-Length") or 0)
@@ -179,8 +200,23 @@ class _Handler(BaseHTTPRequestHandler):
         if length > MAX_UPLOAD_BYTES:
             self._send(413, b"recording too large", "text/plain; charset=utf-8")
             return
-        body = self.rfile.read(length)
-        owner: RecordingServer = self.server.owner  # type: ignore[attr-defined]
+        # Read in chunks to avoid loading the whole body at once.
+        body = bytearray()
+        remaining = length
+        chunk = 8192
+        while remaining > 0:
+            to_read = min(chunk, remaining)
+            data = self.rfile.read(to_read)
+            if not data:
+                break
+            body.extend(data)
+            remaining -= len(data)
+            if len(body) > MAX_UPLOAD_BYTES:
+                self._send(413, b"recording too large", "text/plain; charset=utf-8")
+                return
+        if len(body) != length:
+            self._send(400, b"incomplete upload", "text/plain; charset=utf-8")
+            return
         try:
             target = data_dir() / "pulse-phone.csv"
             target.write_bytes(body)
@@ -188,6 +224,8 @@ class _Handler(BaseHTTPRequestHandler):
             owner.failed.emit(f"ذخیرهٔ ضبط گوشی ممکن نشد: {exc}")
             self._send(500, b"cannot store", "text/plain; charset=utf-8")
             return
+        # Invalidate the token after the first successful upload.
+        owner.token = ""
         owner.uploaded.emit(str(target))
         self._send(
             200,
@@ -208,16 +246,20 @@ class RecordingServer(QObject):
         self._thread: threading.Thread | None = None
         self.host = ""
         self.port = 0
+        self.token = ""
 
     @property
     def url(self) -> str:
         if not self._httpd:
             return ""
+        if self.token:
+            return f"https://{self.host}:{self.port}/?token={self.token}"
         return f"https://{self.host}:{self.port}/"
 
     def start(self) -> str:
         if self._httpd is not None:
             return self.url
+        self.token = secrets.token_urlsafe(24)
         if not (WEB_DIR / "index.html").is_file():
             raise RuntimeError("فایل صفحهٔ ضبط (web/index.html) پیدا نشد.")
         host = lan_ip()
@@ -257,3 +299,4 @@ class RecordingServer(QObject):
         self._thread = None
         self.host = ""
         self.port = 0
+        self.token = ""

@@ -11,6 +11,8 @@ reordering on its own, so chart text goes through arabic_reshaper + bidi.
 from __future__ import annotations
 
 import re
+import sys
+from pathlib import Path
 
 # Arabic-script block: text without these characters is drawn as-is, which
 # keeps later Latin axis labels ("T (s)", "PSA (g)") free of bracket mirroring.
@@ -44,6 +46,12 @@ def fa(text: str) -> str:
 _MATPLOTLIB_READY = False
 
 
+def _bundle_dir() -> Path:
+    if hasattr(sys, "_MEIPASS"):
+        return Path(sys._MEIPASS)
+    return Path(__file__).resolve().parents[2]
+
+
 def setup_matplotlib() -> None:
     """Pick an installed font that actually has Persian glyphs."""
     global _MATPLOTLIB_READY
@@ -51,6 +59,13 @@ def setup_matplotlib() -> None:
         return
     from matplotlib import font_manager, rcParams
 
+    # Load the bundled Vazirmatn font if present.
+    font_path = _bundle_dir() / "fonts" / "Vazirmatn-Regular.ttf"
+    if font_path.is_file():
+        try:
+            font_manager.fontManager.addfont(str(font_path))
+        except Exception:
+            pass
     preferred = (
         "Vazirmatn",
         "IRANSans",

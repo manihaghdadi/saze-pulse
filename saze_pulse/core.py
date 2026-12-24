@@ -470,6 +470,16 @@ def analyze_recording(
             "ضبط کن."
         )
 
+    # Multi-peak check: warn if a second peak is almost as strong as the main one.
+    if band_p.size >= 3:
+        order = np.argsort(band_p)[::-1]
+        if order.size >= 2:
+            second_idx = int(order[1])
+            if band_p[second_idx] >= 0.5 * peak_psd and abs(band_f[second_idx] - peak_hz) > 0.3:
+                warnings.append(
+                    "هشدار: چند قلهٔ قوی در بازه وجود دارد (مود دوم احتمالی در "
+                    f"{band_f[second_idx]:.2f} Hz). تفسیر پریود را با احتیاط انجام بده."
+                )
     # Harmonic / false-peak check: if a strong sub-peak exists at f/2 or f/3,
     # the reported peak may be a harmonic rather than the fundamental mode.
     for divisor in (2, 3):
