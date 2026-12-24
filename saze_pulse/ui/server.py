@@ -187,6 +187,17 @@ class _Handler(BaseHTTPRequestHandler):
         if self.path.split("?", 1)[0] != "/upload":
             self._send(404, b"not found", "text/plain; charset=utf-8")
             return
+        # A token must authorize exactly one upload, including when two clients
+        # race to use it. Hold the lock until the upload is stored or rejected.
+        if not owner._upload_lock.acquire(blocking=False):
+            self._send(409, b"upload already in progress", "text/plain; charset=utf-8")
+            return
+        try:
+            self._do_upload(owner)
+        finally:
+            owner._upload_lock.release()
+
+    def _do_upload(self, owner: "RecordingServer") -> None:
         if not self._token_ok(owner):
             self._send(403, b"forbidden", "text/plain; charset=utf-8")
             return
@@ -247,6 +258,7 @@ class RecordingServer(QObject):
         self.host = ""
         self.port = 0
         self.token = ""
+        self._upload_lock = threading.Lock()
 
     @property
     def url(self) -> str:
