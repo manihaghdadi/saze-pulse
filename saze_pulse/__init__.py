@@ -4,7 +4,7 @@
 
 """نبض سازه — fundamental period of a building from a phone recording."""
 
-__version__ = "1.0.0"
+__version__ = "1.0.1"
 __author__ = "Mani Haghdadi"
 __license__ = "MIT"
 APP_NAME = "نبض سازه"
