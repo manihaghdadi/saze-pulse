@@ -203,8 +203,19 @@ class PulseCodeTest(unittest.TestCase):
             "rc_mrf": 0.047,
             "braced": 0.073,
             "other": 0.049,
+            "asce7_steel": 0.0724,
+            "asce7_rc": 0.0466,
+            "eurocode8": 0.075,
         }
-        exponents = {"steel_mrf": 0.8, "rc_mrf": 0.9, "braced": 0.75, "other": 0.75}
+        exponents = {
+            "steel_mrf": 0.8,
+            "rc_mrf": 0.9,
+            "braced": 0.75,
+            "other": 0.75,
+            "asce7_steel": 0.8,
+            "asce7_rc": 0.9,
+            "eurocode8": 0.75,
+        }
         for key, coef in expected.items():
             code = code_period(key, 15.0)
             self.assertAlmostEqual(code.period_s, coef * 15.0 ** exponents[key], places=9)

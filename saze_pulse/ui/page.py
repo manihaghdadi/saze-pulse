@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal
@@ -263,6 +264,22 @@ class PulsePage(QWidget):
         exports.addWidget(self.png_btn)
         exports.addWidget(self.pdf_btn)
         lay.addLayout(exports)
+
+        project = QHBoxLayout()
+        self.save_proj_btn = QPushButton("ذخیرهٔ پروژه", frame)
+        self.open_proj_btn = QPushButton("باز کردن پروژه", frame)
+        self.save_proj_btn.setObjectName("Secondary")
+        self.open_proj_btn.setObjectName("Secondary")
+        self.save_proj_btn.clicked.connect(self.save_project)
+        self.open_proj_btn.clicked.connect(self.open_project)
+        project.addWidget(self.save_proj_btn)
+        project.addWidget(self.open_proj_btn)
+        lay.addLayout(project)
+
+        repeat_btn = QPushButton("تکرارپذیری (چند ضبط)", frame)
+        repeat_btn.setObjectName("Secondary")
+        repeat_btn.clicked.connect(self.repeat_analysis)
+        lay.addWidget(repeat_btn)
 
         lay.addStretch(1)
         lay.addWidget(
@@ -586,6 +603,7 @@ class PulsePage(QWidget):
             self.table,
             [
                 ("فایل ضبط", analysis.source),
+                ("کد ردیابی", analysis.trace_id or "—"),
                 ("محور تحلیل", analysis.axis),
                 ("نرخ نمونه‌برداری (Hz)", round(analysis.fs_hz, 2)),
                 ("مدت ضبط (s)", round(analysis.duration_s, 1)),
@@ -646,3 +664,115 @@ class PulsePage(QWidget):
             QMessageBox.warning(self, "ذخیرهٔ گزارش PDF", str(exc))
             return
         self.status_message.emit(f"گزارش نبض سازه ذخیره شد: {target}")
+
+    def save_project(self) -> None:
+        if self.recording is None:
+            QMessageBox.information(self, "پروژه", "ابتدا یک ضبط بارگذاری کنید.")
+            return
+        path, _filter = QFileDialog.getSaveFileName(
+            self, "ذخیرهٔ پروژه", "pulse-project.spulse", "پروژهٔ نبض سازه (*.spulse *.json)"
+        )
+        if not path:
+            return
+        data = {
+            "version": "1.0.2",
+            "inputs": {
+                "system": str(self.system_combo.currentData() or "rc_mrf"),
+                "height": self.height_edit.text(),
+                "fmin": self.fmin_edit.text(),
+                "fmax": self.fmax_edit.text(),
+                "axis": self.axis_combo.currentIndex(),
+            },
+            "source": self.recording.source,
+        }
+        if self.analysis is not None:
+            data["results"] = {
+                "peak_hz": self.analysis.peak_hz,
+                "peak_period_s": self.analysis.peak_period_s,
+                "trace_id": self.analysis.trace_id,
+            }
+        try:
+            Path(path).write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        except OSError as exc:
+            QMessageBox.warning(self, "ذخیرهٔ پروژه", str(exc))
+            return
+        self.status_message.emit(f"پروژه ذخیره شد: {path}")
+
+    def open_project(self) -> None:
+        path, _filter = QFileDialog.getOpenFileName(
+            self, "باز کردن پروژه", "", "پروژهٔ نبض سازه (*.spulse *.json)"
+        )
+        if not path:
+            return
+        try:
+            data = json.loads(Path(path).read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            QMessageBox.warning(self, "باز کردن پروژه", str(exc))
+            return
+        inputs = data.get("inputs", {})
+        self.system_combo.setCurrentIndex(
+            self.system_combo.findData(inputs.get("system", "rc_mrf"))
+        )
+        if inputs.get("system") is not None:
+            idx = self.system_combo.findData(inputs["system"])
+            if idx >= 0:
+                self.system_combo.setCurrentIndex(idx)
+        self.height_edit.setText(str(inputs.get("height", "15")))
+        self.fmin_edit.setText(str(inputs.get("fmin", "0.5")))
+        self.fmax_edit.setText(str(inputs.get("fmax", "10")))
+        self.axis_combo.setCurrentIndex(int(inputs.get("axis", 0)))
+        # try to load the recording if the user provides it
+        csv_path, _ = QFileDialog.getOpenFileName(
+            self, "انتخاب ضبط برای این پروژه", "", "فایل CSV یا TXT (*.csv *.txt)"
+        )
+        if csv_path:
+            try:
+                self.load_path(csv_path)
+            except (OSError, ValueError) as exc:
+                QMessageBox.warning(self, "فایل ضبط", str(exc))
+                return
+            self.compute()
+        self.status_message.emit(f"پروژه بارگذاری شد: {path}")
+
+    def repeat_analysis(self) -> None:
+        paths, _ = QFileDialog.getOpenFileNames(
+            self, "انتخاب چند ضبط برای تکرارپذیری", "", "فایل CSV یا TXT (*.csv *.txt)"
+        )
+        if not paths:
+            return
+        try:
+            system = str(self.system_combo.currentData() or "rc_mrf")
+            height = read_float(self.height_edit, "ارتفاع ساختمان")
+            f_min = read_float(self.fmin_edit, "حد پایین بازه")
+            f_max = read_float(self.fmax_edit, "حد بالا بازه")
+            code = code_period(system, height)
+        except ValueError as exc:
+            QMessageBox.warning(self, "ورودی نامعتبر", str(exc))
+            return
+        periods = []
+        lines = []
+        for p in paths:
+            try:
+                rec = read_pulse_csv(p)
+                axis = ("auto", "x", "y", "z")[self.axis_combo.currentIndex()]
+                an = analyze_recording(rec, axis=axis, f_min=f_min, f_max=f_max)
+                periods.append(an.peak_period_s)
+                lines.append(f"{Path(p).name}: {an.peak_period_s:.3f} s ({an.peak_hz:.3f} Hz, {an.quality})")
+            except (OSError, ValueError) as exc:
+                lines.append(f"{Path(p).name}: خطا — {exc}")
+        if not periods:
+            QMessageBox.warning(self, "تکرارپذیری", "هیچ ضبط معتبری تحلیل نشد.")
+            return
+        import statistics
+        med = statistics.median(periods)
+        rng = max(periods) - min(periods)
+        cv = (statistics.pstdev(periods) / med * 100) if med else 0.0
+        summary = (
+            "\n".join(lines)
+            + f"\n\nمیانهٔ پریود: {med:.3f} s\n"
+            + f"دامنه (max-min): {rng:.3f} s\n"
+            + f"ضریب پراکندگی: {cv:.1f}٪\n"
+            + ("هشدار: پراکندگی زیاد است؛ شرایط ضبط را یکنواخت کن." if cv > 5.0 else "تکرارپذیری خوب است.")
+        )
+        QMessageBox.information(self, "تکرارپذیری", summary)
+        self.status_message.emit(f"تکرارپذیری: {len(periods)} ضبط، میانه {med:.3f} s، پراکندگی {cv:.1f}٪")

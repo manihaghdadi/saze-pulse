@@ -319,6 +319,7 @@ def _write_pdf_figure(
     y = _section(ax, y, "مشخصات ضبط و تحلیل")
     rows = [
         ("فایل ضبط", analysis.source),
+        ("کد ردیابی", analysis.trace_id or "—"),
         ("محور تحلیل", analysis.axis),
         ("نرخ نمونه‌برداری (Hz)", f"{analysis.fs_hz:.2f}"),
         ("مدت ضبط (s)", f"{analysis.duration_s:.1f}"),

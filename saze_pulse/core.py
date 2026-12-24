@@ -27,6 +27,7 @@ a design-model period.  Treat the result as screening, not a design report.
 
 from __future__ import annotations
 
+import hashlib
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -50,6 +51,9 @@ CODE_SYSTEMS: dict[str, tuple[str, float, float, str]] = {
         "T = 0.073·H^0.75",
     ),
     "other": ("سایر سیستم‌ها (یا با میان‌قاب مؤثر)", 0.049, 0.75, "T = 0.049·H^0.75"),
+    "asce7_steel": ("ASCE 7 — قاب خمشی فولادی", 0.0724, 0.80, "T = 0.0724·H^0.8"),
+    "asce7_rc": ("ASCE 7 — قاب خمشی بتن‌آرمه", 0.0466, 0.90, "T = 0.0466·H^0.9"),
+    "eurocode8": ("Eurocode 8 — قاب بتن‌آرمه", 0.075, 0.75, "T = 0.075·H^0.75"),
 }
 
 # The analytical period shall not be taken larger than 1.4 times the
@@ -126,6 +130,7 @@ class PulseAnalysis:
     flat_fraction: float = 0.0
     spike_events: int = 0
     data_ok: bool = True
+    trace_id: str = ""
     warnings: list[str] = field(default_factory=list)
     time_s: np.ndarray | None = None
     signal_ms2: np.ndarray | None = None
@@ -220,6 +225,7 @@ def read_pulse_csv(path: str | Path) -> PulseRecording:
     Accelerations are converted to m/s^2.
     """
     path = Path(path)
+    file_hash = hashlib.sha256(path.read_bytes()).hexdigest()
     lines = path.read_text(encoding="utf-8-sig", errors="replace").splitlines()
     meta: dict[str, str] = {}
     header: list[str] | None = None
@@ -280,6 +286,7 @@ def read_pulse_csv(path: str | Path) -> PulseRecording:
         raise ValueError(
             f"ضبط فقط {t.size} نمونه دارد؛ حداقل {MIN_SAMPLES} نمونه لازم است."
         )
+    meta.setdefault("sha256", file_hash)
     return PulseRecording(t=t, axes=axes, source=path.name, meta=meta)
 
 
@@ -463,6 +470,29 @@ def analyze_recording(
             "ضبط کن."
         )
 
+    # Harmonic / false-peak check: if a strong sub-peak exists at f/2 or f/3,
+    # the reported peak may be a harmonic rather than the fundamental mode.
+    for divisor in (2, 3):
+        sub = peak_hz / divisor
+        if f_min <= sub <= f_max:
+            sub_idx = int(np.argmin(np.abs(band_f - sub)))
+            if 0 <= sub_idx < band_p.size and band_p[sub_idx] >= 0.3 * peak_psd:
+                warnings.append(
+                    "هشدار: قلهٔ گزارش‌شده ممکن است هارمونیک باشد (فرکانس پایین‌تر "
+                    f"{sub:.2f} Hz قلهٔ قوی دارد). مود اول ساختمان احتمالاً فرکانس پایین‌تر است."
+                )
+                break
+    # Phone-movement check on the vertical axis (gravity should be ~constant).
+    if "z" in recording.axes:
+        z_std = float(np.std(recording.axes["z"]))
+        if z_std > 0.3:
+            warnings.append(
+                "هشدار کیفیت داده: گوشی احتمالاً در طول ضبط جابه‌جا یا تکان خورده است "
+                f"(پراکندگی شتاب عمودی {z_std:.2f} m/s²). گوشی را ثابت روی کف بگذار و دوباره ضبط کن."
+            )
+            data_ok = False
+    trace_id = (recording.meta.get("sha256") or "")[:8] or recording.source
+
     return PulseAnalysis(
         source=recording.source,
         axis=axis,
@@ -483,6 +513,7 @@ def analyze_recording(
         flat_fraction=flat_fraction,
         spike_events=int(spike_events),
         data_ok=data_ok,
+        trace_id=trace_id,
         warnings=warnings,
         time_s=time_s,
         signal_ms2=signal_ms2,

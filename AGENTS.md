@@ -52,6 +52,11 @@ python main.py
 python main.py samples/pulse_demo.csv
 ```
 
+Batch mode (analyze many files, write CSV):
+```
+python main.py --batch a.csv b.csv --out results.csv
+```
+
 Run tests (offscreen Qt):
 ```
 set QT_QPA_PLATFORM=offscreen
