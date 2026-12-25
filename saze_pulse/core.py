@@ -106,6 +106,12 @@ class PulseRecording:
         dt = self.dt_median
         return 1.0 / dt if dt > 0 else 0.0
 
+    @property
+    def is_demo(self) -> bool:
+        """True only when the CSV header marks a synthetic demo (``# demo=...``)."""
+        value = str(self.meta.get("demo", "")).strip().lower()
+        return value in ("1", "true", "yes", "synthetic")
+
 
 @dataclass
 class PulseAnalysis:
@@ -127,11 +133,13 @@ class PulseAnalysis:
     snr: float
     resolution_hz: float
     quality: str
+    quality_en: str = ""
     flat_fraction: float = 0.0
     spike_events: int = 0
     data_ok: bool = True
     trace_id: str = ""
     warnings: list[str] = field(default_factory=list)
+    warnings_en: list[str] = field(default_factory=list)
     time_s: np.ndarray | None = None
     signal_ms2: np.ndarray | None = None
 
@@ -152,6 +160,8 @@ class PulseComparison:
     verdict: str
     severity: str  # "ok" or "warn"
     note: str
+    verdict_en: str
+    note_en: str
 
 
 # ---------------------------------------------------------------------------
@@ -330,7 +340,7 @@ def _segment_psd(x: np.ndarray, fs: float, nperseg: int) -> tuple[np.ndarray, np
 
 
 def _psd(
-    signal: np.ndarray, fs: float, nperseg_seconds: float = 8.0
+    signal: np.ndarray, fs: float, nperseg_seconds: float = 16.0
 ) -> tuple[np.ndarray, np.ndarray, float]:
     x = np.asarray(signal, dtype=float).ravel()
     nper = int(min(x.size, max(64, round(fs * nperseg_seconds))))
@@ -365,7 +375,7 @@ def analyze_recording(
     axis: str = "auto",
     f_min: float = 0.5,
     f_max: float = 10.0,
-    nperseg_seconds: float = 8.0,
+    nperseg_seconds: float = 16.0,
 ) -> PulseAnalysis:
     """Estimate the dominant frequency of a recording in ``[f_min, f_max]``."""
     if not recording.axes:
@@ -406,6 +416,8 @@ def analyze_recording(
         if denom < 0:
             delta = max(-0.5, min(0.5, 0.5 * (y0 - y2) / denom))
             peak_hz += delta * resolution
+    # Refinement must not move the reported peak outside the chosen band.
+    peak_hz = float(min(max(peak_hz, band_f[0]), band_f[-1]))
 
     # Prominence over the median PSD of the band, excluding the peak itself.
     exclude = np.abs(band_f - peak_hz) <= max(0.15 * peak_hz, 2.0 * resolution)
@@ -417,23 +429,50 @@ def analyze_recording(
         snr = float("inf") if peak_psd <= 0 else 1e12
 
     quality = "خوب" if snr >= 5.0 else ("متوسط" if snr >= 2.5 else "ضعیف")
+    quality_en = "Good" if snr >= 5.0 else ("Fair" if snr >= 2.5 else "Poor")
     duration = float(time_s[-1] - time_s[0])
     warnings: list[str] = []
+    warnings_en: list[str] = []
+    if f_min < 0.5:
+        warnings.append(
+            "حد پایین بازه کمتر از ۰٫۵ هرتز است؛ شتاب‌سنج گوشی زیر ۰٫۵ هرتز نویز زیادی دارد و "
+            "قلهٔ انتخاب‌شده ممکن است نویز باشد."
+        )
+        warnings_en.append(
+            "The lower bound is below 0.5 Hz; phone accelerometers are noisy there, so the "
+            "selected peak may come from noise."
+        )
     if snr < 2.5:
         warnings.append(
-            "قلهٔ طیف نسبت به زمینهٔ نویز ضعیف است؛ چند بار اندازه‌گیری را تکرار کنید."
+            "در بازهٔ جست‌وجو قلهٔ واضحی نیست: قله نسبت به زمینهٔ نویز ضعیف است؛ "
+            "بازه را بازتر کنید یا ضبط را تکرار کنید."
+        )
+        warnings_en.append(
+            "No clear spectral peak in the search band: the peak is weak compared with "
+            "the noise background; widen the band or repeat the recording."
         )
     edge = max(2.0 * resolution, 0.02 * peak_hz)
     if peak_hz - f_min <= edge or f_max - peak_hz <= edge:
         warnings.append(
             "قله نزدیک لبهٔ بازهٔ جست‌وجو است؛ بازه را تغییر دهید تا قله کامل دیده شود."
         )
+        warnings_en.append(
+            "The peak is close to the edge of the search band; change the band "
+            "so the full peak is visible."
+        )
     if duration < 20.0:
         warnings.append(
             "مدت ضبط کوتاه است؛ برای تفکیک فرکانسی بهتر حداقل ۶۰ ثانیه ضبط کنید."
         )
+        warnings_en.append(
+            "The recording is short; record at least 60 seconds for better "
+            "frequency resolution."
+        )
     if fs < 20.0:
         warnings.append("نرخ نمونه‌برداری کم است؛ مرورگر گوشی را بسته و دوباره ضبط کنید.")
+        warnings_en.append(
+            "The sampling rate is low; close the phone browser and record again."
+        )
 
     # Data-quality checks on the raw axis (before resampling): a phone sensor
     # with coarse resolution repeats the same value, and impacts (hand, desk,
@@ -461,6 +500,12 @@ def analyze_recording(
             "نتیجه قابل اتکا نیست. گوشی را صاف روی کف سخت بگذار، به آن دست نزن و "
             "دوباره ضبط کن."
         )
+        warnings_en.append(
+            f"Data quality warning: most samples are constant "
+            f"({flat_fraction * 100:.0f}%). The building vibration is below the phone "
+            "sensor resolution, so the result is not reliable. Place the phone flat on a "
+            "hard floor, do not touch it, and record again."
+        )
     if spike_events >= 6 and spike_rate >= 6.0:
         data_ok = False
         warnings.append(
@@ -469,16 +514,26 @@ def analyze_recording(
             "روی کف سخت و دور از میز بگذار، در طول ضبط به آن دست نزن و دوباره "
             "ضبط کن."
         )
+        warnings_en.append(
+            f"Data quality warning: {spike_events} impacts or shocks are in the signal. "
+            "These create false peaks and the result is not reliable. Place the phone "
+            "flat on a hard floor away from desks, do not touch it during recording, "
+            "and record again."
+        )
 
-    # Multi-peak check: warn if a second peak is almost as strong as the main one.
+    # Multi-peak check: warn if a second peak away from the main one is strong.
     if band_p.size >= 3:
-        order = np.argsort(band_p)[::-1]
-        if order.size >= 2:
-            second_idx = int(order[1])
-            if band_p[second_idx] >= 0.5 * peak_psd and abs(band_f[second_idx] - peak_hz) > 0.3:
+        far = np.where(np.abs(band_f - peak_hz) > max(0.2, 4.0 * resolution))[0]
+        if far.size:
+            second_idx = int(far[int(np.argmax(band_p[far]))])
+            if band_p[second_idx] >= 0.5 * peak_psd:
                 warnings.append(
                     "هشدار: چند قلهٔ قوی در بازه وجود دارد (مود دوم احتمالی در "
                     f"{band_f[second_idx]:.2f} Hz). تفسیر پریود را با احتیاط انجام بده."
+                )
+                warnings_en.append(
+                    "Warning: several strong peaks exist in the band (possible second "
+                    f"mode at {band_f[second_idx]:.2f} Hz). Interpret the period with care."
                 )
     # Harmonic / false-peak check: if a strong sub-peak exists at f/2 or f/3,
     # the reported peak may be a harmonic rather than the fundamental mode.
@@ -491,6 +546,11 @@ def analyze_recording(
                     "هشدار: قلهٔ گزارش‌شده ممکن است هارمونیک باشد (فرکانس پایین‌تر "
                     f"{sub:.2f} Hz قلهٔ قوی دارد). مود اول ساختمان احتمالاً فرکانس پایین‌تر است."
                 )
+                warnings_en.append(
+                    "Warning: the reported peak may be a harmonic (the lower frequency "
+                    f"{sub:.2f} Hz has a strong peak). The first building mode is probably "
+                    "the lower frequency."
+                )
                 break
     # Phone-movement check on the vertical axis (gravity should be ~constant).
     if "z" in recording.axes:
@@ -499,6 +559,11 @@ def analyze_recording(
             warnings.append(
                 "هشدار کیفیت داده: گوشی احتمالاً در طول ضبط جابه‌جا یا تکان خورده است "
                 f"(پراکندگی شتاب عمودی {z_std:.2f} m/s²). گوشی را ثابت روی کف بگذار و دوباره ضبط کن."
+            )
+            warnings_en.append(
+                "Data quality warning: the phone was probably moved or shaken during "
+                f"recording (vertical acceleration spread {z_std:.2f} m/s²). Place the "
+                "phone still on the floor and record again."
             )
             data_ok = False
     trace_id = (recording.meta.get("sha256") or "")[:8] or recording.source
@@ -520,11 +585,13 @@ def analyze_recording(
         snr=float(snr),
         resolution_hz=float(resolution),
         quality=quality,
+        quality_en=quality_en,
         flat_fraction=flat_fraction,
         spike_events=int(spike_events),
         data_ok=data_ok,
         trace_id=trace_id,
         warnings=warnings,
+        warnings_en=warnings_en,
         time_s=time_s,
         signal_ms2=signal_ms2,
     )
@@ -540,23 +607,35 @@ def compare_code(period_s: float, code: CodePeriod) -> PulseComparison:
     ratio = float(period_s / code.period_s)
     within_cap = period_s <= code.cap_s
     if within_cap:
-        severity = "ok"
+        # Much shorter than the empirical relation is also a warning.
+        severity = "ok" if ratio >= 0.7 else "warn"
         verdict = "زیر سقف ۱٫۴ برابر پریود تجربی"
+        verdict_en = "Below the 1.4x analysis cap"
     else:
         severity = "warn"
         verdict = "بیش از سقف ۱٫۴ برابر پریود تجربی"
+        verdict_en = "Above the 1.4x analysis cap"
     if ratio < 0.7:
         note = (
             "پریود اندازه‌گیری‌شده خیلی کمتر از رابطهٔ تجربی است؛ "
             "اندازه‌گیری روی کف/تکیه‌گاه سخت یا ارتعاش نزدیک به پایه را بررسی کنید."
+        )
+        note_en = (
+            "Measured period is much lower than the empirical relation; check a recording on a "
+            "floor or stiff base, or vibration close to the foundation."
         )
     elif ratio > CODE_CAP_FACTOR:
         note = (
             "پریود اندازه‌گیری‌شده از سقف تحلیل آیین‌نامه بیشتر است؛ "
             "سختی سازه کمتر از انتظار است و باید بررسی شود."
         )
+        note_en = (
+            "Measured period is above the code analysis cap; the structure is less stiff "
+            "than expected and should be reviewed."
+        )
     else:
         note = "پریود اندازه‌گیری‌شده در محدودهٔ انتظار رابطهٔ تجربی است."
+        note_en = "Measured period is within the range expected from the empirical relation."
     return PulseComparison(
         measured_s=float(period_s),
         code_s=float(code.period_s),
@@ -566,4 +645,6 @@ def compare_code(period_s: float, code: CodePeriod) -> PulseComparison:
         verdict=verdict,
         severity=severity,
         note=note,
+        verdict_en=verdict_en,
+        note_en=note_en,
     )

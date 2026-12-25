@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ..i18n import is_rtl
 from .chart import ChartPanel
 
 _PERSIAN_DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٫٬", "0123456789..")
@@ -125,7 +126,11 @@ def table(headers: Sequence[str], parent: QWidget | None = None) -> QTableWidget
     widget.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
     widget.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
     widget.setAlternatingRowColors(True)
-    widget.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+    widget.setLayoutDirection(
+        Qt.LayoutDirection.RightToLeft
+        if is_rtl()
+        else Qt.LayoutDirection.LeftToRight
+    )
     widget.verticalHeader().setVisible(False)
     widget.horizontalHeader().setStretchLastSection(True)
     widget.setWordWrap(False)

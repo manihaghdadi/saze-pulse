@@ -4,9 +4,11 @@ This file gives AI coding agents the context needed to work on this repository.
 
 ## Project overview
 
-Saze Pulse is a Windows desktop application that estimates the **fundamental period of a building**
-from an ambient-vibration recording made with a phone accelerometer, and compares it with the
-empirical period of **Standard 2800 (5th edition)**. It is a screening tool, not a design report.
+Saze Pulse is a cross-platform (Windows/Linux) PySide6 desktop application that estimates the
+**fundamental period of a building** from an ambient-vibration recording made with a phone
+accelerometer, and compares it with the empirical period of **Standard 2800 (5th edition)**.
+The UI, PNG card, PDF report and help are bilingual (Persian RTL / English LTR).
+It is a screening tool, not a design report.
 
 - Language: Python 3.10+
 - UI: PySide6 (Qt) with a dark theme
@@ -32,8 +34,8 @@ saze_pulse/
       theme.py             # palette + QSS
       server.py            # local HTTPS recording server
       web/index.html       # phone recording page
-  tests/test_pulse.py      # 21 unit tests
-  samples/pulse_demo.csv    # synthetic demo
+  tests/test_pulse.py      # 24 unit/UI tests (numeric, bilingual, exports)
+  samples/pulse_demo.csv   # realistic synthetic demo (peak ≈2.15 Hz)
   build_exe.bat            # build Windows EXE
 ```
 
@@ -73,7 +75,8 @@ Output: `dist\SazePulse\SazePulse.exe`.
 
 - Python 3.10+ with `from __future__ import annotations`.
 - Type hints everywhere; dataclasses for data containers.
-- Persian (Farsi) UI strings; code comments and identifiers in English.
+- All user-facing strings use `L(fa, en)` from `saze_pulse/i18n.py`; code comments and identifiers in English.
+- Demo recordings are marked only by the CSV header (`# demo=...`), never by file name.
 - Keep `spectrum_app` untouched; this is an independent project.
 - Do not weaken or skip tests. Run the full suite after any change.
 

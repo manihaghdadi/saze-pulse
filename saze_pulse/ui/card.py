@@ -22,7 +22,7 @@ from matplotlib.figure import Figure
 from matplotlib.patches import FancyBboxPatch, Rectangle
 
 from ..core import CodePeriod, PulseAnalysis, PulseComparison
-from ..i18n import L
+from ..i18n import L, lang
 from .fa import setup_matplotlib
 
 setup_matplotlib()
@@ -42,6 +42,25 @@ WARN = ("#3a3020", "#5e4a22", "#f0c56b")
 
 def _colors(comparison: PulseComparison):
     return OK if comparison.severity == "ok" else WARN
+
+
+def _verdict(comparison: PulseComparison) -> str:
+    return comparison.verdict_en if lang() == "en" else comparison.verdict
+
+
+def _note(comparison: PulseComparison) -> str:
+    return comparison.note_en if lang() == "en" else comparison.note
+
+
+_CODE_LABELS_EN = {
+    "steel_mrf": "Steel/composite frame",
+    "rc_mrf": "Reinforced concrete frame",
+    "braced": "Eccentrically braced / dual",
+    "other": "Other systems / infill",
+    "asce7_steel": "ASCE 7 — steel frame",
+    "asce7_rc": "ASCE 7 — RC frame",
+    "eurocode8": "Eurocode 8 — RC frame",
+}
 
 
 def _round_box(ax, x: float, y: float, w: float, h: float, face: str, edge: str) -> None:
@@ -83,19 +102,20 @@ def _draw_psd(ax, analysis: PulseAnalysis, code: CodePeriod, small: bool = False
     label = 8.0 if small else 8.5
     ax.set_xlabel(L("فرکانس (Hz)", "Frequency (Hz)"), fontsize=label, color=MUTED)
     ax.set_ylabel("PSD", fontsize=label, color=MUTED)
+    peak_right = analysis.peak_hz <= upper * 0.72
     ax.text(
-        analysis.peak_hz,
+        analysis.peak_hz + (0.015 * upper if peak_right else -0.015 * upper),
         peak_y * 1.27,
         f"f = {analysis.peak_hz:.2f} Hz",
         fontsize=7.5 if small else 8.0,
         color="#ff8a8a",
-        ha="center",
+        ha="left" if peak_right else "right",
         va="center",
     )
     ax.text(
-        code_hz,
+        code_hz + (-0.014 * upper if code_hz <= analysis.peak_hz else 0.014 * upper),
         peak_y * 0.05,
-        "1/T code",
+        L("فرکانس تجربی", "1/T code"),
         fontsize=7.5 if small else 8.0,
         color="#f0c56b",
         ha="center",
@@ -156,10 +176,10 @@ def _card_figure(
     face, edge, text = _colors(comparison)
     pill_w, pill_h, pill_y = 0.70, 0.072, 0.392
     _round_box(ax, 0.5 - pill_w / 2.0, pill_y, pill_w, pill_h, face, edge)
-    ax.text(0.5, pill_y + pill_h / 2.0 + 0.001, comparison.verdict, ha="center", va="center",
+    ax.text(0.5, pill_y + pill_h / 2.0 + 0.001, _verdict(comparison), ha="center", va="center",
             fontsize=11.5, fontweight="bold", color=text)
     note = (
-        comparison.note
+        _note(comparison)
         if analysis.data_ok
         else L("هشدار کیفیت داده: نتیجه قابل اتکا نیست — گوشی را روی کف سخت بگذار و دوباره ضبط کن",
                "Data quality warning: result not reliable — place the phone on a hard floor and record again")
@@ -311,10 +331,10 @@ def _write_pdf_figure(
     face, edge, text = _colors(comparison)
     pill_h = 0.050
     _round_box(ax, LEFT, y - pill_h, RIGHT - LEFT, pill_h, face, edge)
-    ax.text(0.5, y - 0.018, comparison.verdict, ha="center", va="center",
+    ax.text(0.5, y - 0.018, _verdict(comparison), ha="center", va="center",
             fontsize=10.5, fontweight="bold", color=text)
     pdf_note = (
-        comparison.note
+        _note(comparison)
         if analysis.data_ok
         else L("هشدار کیفیت داده: نتیجه قابل اتکا نیست — گوشی را روی کف سخت بگذار و دوباره ضبط کن",
                "Data quality warning: result not reliable — place the phone on a hard floor and record again")
@@ -325,26 +345,35 @@ def _write_pdf_figure(
 
     y = _section(ax, y, L("مشخصات ضبط و تحلیل", "Recording and analysis details"))
     rows = [
-        (L("فایل ضبط", "Recording file"), analysis.source),
+        (L("فایل ضبط", "Recording file"), source or analysis.source),
         (L("کد ردیابی", "Trace id"), analysis.trace_id or "—"),
         (L("محور تحلیل", "Analysis axis"), analysis.axis),
         (L("نرخ نمونه‌برداری (Hz)", "Sampling rate (Hz)"), f"{analysis.fs_hz:.2f}"),
         (L("مدت ضبط (s)", "Recording length (s)"), f"{analysis.duration_s:.1f}"),
         (L("نمونه پس از بازنمونه‌برداری", "Samples after resampling"), str(analysis.n_samples)),
         (L("RMS شتاب (m/s²)", "RMS acceleration (m/s²)"), f"{analysis.rms_ms2:.5f}"),
-        (L("بازهٔ جست‌وجو (Hz)", "Search band (Hz)"), f"{analysis.f_min_hz:g} to {analysis.f_max_hz:g}"),
+        (
+            L("بازهٔ جست‌وجو (Hz)", "Search band (Hz)"),
+            L(f"{analysis.f_min_hz:g} تا {analysis.f_max_hz:g}", f"{analysis.f_min_hz:g} to {analysis.f_max_hz:g}"),
+        ),
         (L("فرکانس قله (Hz)", "Peak frequency (Hz)"), f"{analysis.peak_hz:.3f}"),
         (L("پریود اندازه‌گیری‌شده (s)", "Measured period (s)"), f"{analysis.peak_period_s:.3f}"),
         (L("تفکیک فرکانسی (Hz)", "Frequency resolution (Hz)"), f"{analysis.resolution_hz:.3f}"),
         (L("نسبت قله به زمینه (SNR)", "Peak-to-background (SNR)"), f"{analysis.snr:.1f}"),
-        (L("کیفیت قله", "Peak quality"), analysis.quality),
+        (
+            L("کیفیت قله", "Peak quality"),
+            analysis.quality_en if lang() == "en" else analysis.quality,
+        ),
     ]
     y = _table(ax, y, [L("مقدار", "Value"), L("کمیت", "Quantity")], [[value, key] for key, value in rows],
                [2.4, 2.2])
     y -= 0.018
     y = _section(ax, y, L("مقایسه با استاندارد", "Comparison with seismic code"))
     code_rows = [
-        (L("سیستم سازه", "Structural system"), code.label),
+        (
+            L("سیستم سازه", "Structural system"),
+            _CODE_LABELS_EN.get(code.key, code.label) if lang() == "en" else code.label,
+        ),
         (L("ارتفاع ساختمان H (m)", "Building height H (m)"), f"{code.height_m:g}"),
         (L("رابطهٔ تجربی", "Empirical relation"), code.formula),
         (L("پریود تجربی (s)", "Empirical period (s)"), f"{code.period_s:.3f}"),
@@ -361,25 +390,37 @@ def _write_pdf_figure(
     _draw_psd(chart, analysis, code, small=True)
     y -= chart_h + 0.022
 
-    y = _section(ax, y, "روش و محدودیت‌ها")
+    y = _section(ax, y, L("روش و محدودیت‌ها", "Method and limits"))
     notes = [
-        "روش: بازنمونه‌برداری یکنواخت، حذف روند خطی در هر قطعه، طیف چگالی قدرت با پنجرهٔ هَن "
-        "(Welch، هم‌پوشانی ۵۰٪) و پالایش قله با درون‌یابی سهمی روی لگاریتم PSD. خط قرمز "
-        "فرکانس قله و خط نقطه‌نارنجی معکوس پریود تجربی است.",
-        "محدودیت: شتاب‌سنج گوشی زیر ۰٫۵ هرتز پرنویز است؛ روش فرض می‌کند مود اول بر پاسخ غالب "
-        "است؛ ارتعاش محیطی سختی تقریباً بدون‌ترک را می‌سنجد، پس پریود اندازه‌گیری‌شده معمولاً "
-        "از پریود مدل طراحی کمتر است. این گزارش ابزار غربالگری است، نه گزارش طراحی.",
+        L(
+            "روش: بازنمونه‌برداری یکنواخت، حذف روند خطی در هر قطعه، طیف چگالی قدرت با پنجرهٔ هَن "
+            "(Welch، قطعه‌های ۱۶ ثانیه‌ای، هم‌پوشانی ۵۰٪) و پالایش قله با درون‌یابی سهمی روی لگاریتم PSD. "
+            "خط قرمز خط‌چین فرکانس قله و خط نقطه‌طلایی معکوس پریود تجربی است.",
+            "Method: uniform resampling, linear detrend per segment, Welch power spectral "
+            "density with a Hann window (16 s segments, 50% overlap), and peak refinement by "
+            "parabolic interpolation on log(PSD). The red dashed line is the peak frequency "
+            "and the dotted gold line is the inverse of the empirical period.",
+        ),
+        L(
+            "محدودیت: شتاب‌سنج گوشی زیر ۰٫۵ هرتز پرنویز است؛ روش فرض می‌کند مود اول بر پاسخ غالب "
+            "است؛ ارتعاش محیطی سختی تقریباً بدون‌ترک را می‌سنجد، پس پریود اندازه‌گیری‌شده معمولاً "
+            "از پریود مدل طراحی کمتر است. این گزارش ابزار غربالگری است، نه گزارش طراحی.",
+            "Limits: the phone accelerometer is noisy below 0.5 Hz; the method assumes the "
+            "first mode dominates the response; ambient vibration measures the nearly "
+            "uncracked stiffness, so the measured period is usually shorter than the "
+            "design-model period. This report is a screening tool, not a design report.",
+        ),
     ]
-    notes.extend(analysis.warnings)
+    notes.extend(analysis.warnings_en if lang() == "en" else analysis.warnings)
     for item in notes:
         for line in textwrap.wrap(item, 132) or [""]:
             ax.text(RIGHT, y, line, ha="right", va="top", fontsize=7.1, color=MUTED)
             y -= 0.0152
         y -= 0.005
 
-    ax.text(LEFT, 0.016, "نبض سازه", ha="left", fontsize=6.8, color=MUTED)
-    ax.text(RIGHT, 0.016, "صفحهٔ ۱ از ۱ — گزارش غربالگری", ha="right",
-            fontsize=6.8, color=MUTED)
+    ax.text(LEFT, 0.016, L("نبض سازه", "Saze Pulse"), ha="left", fontsize=6.8, color=MUTED)
+    ax.text(RIGHT, 0.016, L("صفحهٔ ۱ از ۱ — گزارش غربالگری", "Page 1 of 1 — screening report"),
+            ha="right", fontsize=6.8, color=MUTED)
     return fig
 
 

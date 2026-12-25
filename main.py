@@ -18,11 +18,11 @@ BASE_DIR = Path(__file__).resolve().parent
 if str(BASE_DIR) not in sys.path:
     sys.path.insert(0, str(BASE_DIR))
 
-from PySide6.QtCore import Qt  # noqa: E402
+from PySide6.QtCore import QSettings, Qt  # noqa: E402
 from PySide6.QtGui import QGuiApplication  # noqa: E402
 from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402
 
-from saze_pulse import APP_NAME, APP_SUBTITLE  # noqa: E402
+from saze_pulse.i18n import lang, set_lang  # noqa: E402
 from saze_pulse.ui.theme import apply_theme  # noqa: E402
 from saze_pulse.ui.window import MainWindow  # noqa: E402
 
@@ -92,10 +92,14 @@ def main() -> int:
         Qt.HighDpiScaleFactorRoundingPolicy.PassThrough
     )
     app = QApplication(sys.argv)
-    app.setApplicationName(APP_NAME)
-    app.setApplicationDisplayName(f"{APP_NAME} — {APP_SUBTITLE}")
+    app.setApplicationName("Saze Pulse")
     app.setOrganizationName("Civil Engineering Project")
-    apply_theme(app)
+    settings = QSettings("SazePulse", "SazePulse")
+    saved_lang = str(settings.value("lang", "fa"))
+    set_lang(saved_lang if saved_lang in ("fa", "en") else "fa")
+    # No applicationDisplayName: on Windows Qt appends it to the window title
+    # with " - ", which would show both languages at the same time.
+    apply_theme(app, direction_rtl=(lang() == "fa"))
 
     window = MainWindow()
     window.show()

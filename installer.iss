@@ -3,7 +3,7 @@
 ; Requires Inno Setup 6: https://jrsoftware.org/isinfo.php
 
 #define MyAppName "Saze Pulse"
-#define MyAppVersion "1.0.2"
+#define MyAppVersion "1.1.0"
 #define MyAppPublisher "Mani Haghdadi"
 #define MyAppURL "https://github.com/manihaghdadi/saze-pulse"
 #define MyAppExeName "SazePulse.exe"

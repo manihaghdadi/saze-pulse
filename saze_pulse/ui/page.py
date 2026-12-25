@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (
     QComboBox,
@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from .. import __version__
 from ..core import (
     CODE_CAP_FACTOR,
     CODE_SYSTEMS,
@@ -48,13 +49,13 @@ from ..i18n import L, lang, set_lang
 from .server import RecordingServer
 
 CODE_LABELS_EN = {
-    "steel_mrf": "Steel/composite moment frame (Iran 2800)",
-    "rc_mrf": "Reinforced concrete moment frame (Iran 2800)",
-    "braced": "Eccentrically braced / buckling-restrained / dual (Iran 2800)",
-    "other": "Other systems (or with effective infill) (Iran 2800)",
-    "asce7_steel": "ASCE 7 — steel moment frame",
-    "asce7_rc": "ASCE 7 — reinforced concrete moment frame",
-    "eurocode8": "Eurocode 8 — reinforced concrete frame",
+    "steel_mrf": "Steel/composite frame",
+    "rc_mrf": "Reinforced concrete frame",
+    "braced": "Eccentrically braced / dual",
+    "other": "Other systems / infill",
+    "asce7_steel": "ASCE 7 — steel frame",
+    "asce7_rc": "ASCE 7 — RC frame",
+    "eurocode8": "Eurocode 8 — RC frame",
 }
 
 
@@ -120,6 +121,8 @@ HELP_HEAD_FA = """
 (ولی دقت گوشی زیر ۰٫۵ هرتز کم است).</li>
 <li>ساختمان خیلی کوتاه و سخت (۱ تا ۲ طبقه): می‌توانی حد بالا را ۱۵ بگذاری تا قلهٔ بالاتر هم دیده شود.</li>
 <li>اگر قله چسبیده به لبهٔ بازه بود، برنامه هشدار می‌دهد؛ بازه را بازتر کن و دوباره تحلیل کن.</li>
+<li>تغییر بازه فقط انتخاب قله را عوض می‌کند؛ اگر قلهٔ اصلی داخل بازه بماند، پریود اندازه‌گیری‌شده عوض نمی‌شود.
+ارتفاع و سیستم سازه پریود تجربی را عوض می‌کنند، نه پریود اندازه‌گیری‌شده را.</li>
 </ul>
 
 <p><b>ت) محور ضبط — کدام جهت را اندازه بگیریم؟</b> گوشی در سه جهت شتاب را ثبت می‌کند: <b>x</b> و <b>y</b> افقی، و
@@ -127,8 +130,8 @@ HELP_HEAD_FA = """
 <ul>
 <li><b>خودکار (افقی قوی‌تر)</b> — پیش‌فرض و بهترین انتخاب. خودش بین x و y آن را که نوسان بیشتری دارد برمی‌دارد.
 در ۹۹٪ موارد همین را بگذار.</li>
-<li><b>x</b> یا <b>y</b> — فقط وقتی خودت مطمئنی کدام جهت را می‌خواهی.</li>
-<li><b>z</b> — جهت عمودی است و بیشتر وزنه و ضربه را نشان می‌دهد؛ برای پریود کنار نگذار.</li>
+<li>محور <b>x</b> یا <b>y</b> — فقط وقتی خودت مطمئنی کدام جهت را می‌خواهی.</li>
+<li>محور <b>z</b> — جهت عمودی است و بیشتر وزنه و ضربه را نشان می‌دهد؛ برای پریود کنار نگذار.</li>
 </ul>
 
 <h3 style="color:#f472c9;">۳) ضبط با گوشی — قدم به قدم</h3>
@@ -175,15 +178,15 @@ HELP_HEAD_FA = """
 
 <h3 style="color:#f472c9;">۷) روش و شاخص‌ها (SNR و آستانه‌ها)</h3>
 <ul>
-<li><b>SNR</b> = ۱۰·log₁₀(PSD قله ÷ میانهٔ PSD زمینه). «خوب»: SNR≥۱۰ dB؛ «متوسط»: ۶–۱۰ dB؛ «ضعیف»: <۶ dB.</li>
+<li><b>نسبت قله به زمینه (SNR)</b> = PSD قله ÷ میانهٔ PSD زمینه (بدون خود قله). «خوب»: ۵ یا بیشتر؛ «متوسط»: ۲٫۵ تا ۵؛ «ضعیف»: کمتر از ۲٫۵ (حدود ۱۴، ۸ و ۴ دسی‌بل).</li>
 <li>پریود از معکوس فرکانس قلهٔ PSD در بازهٔ انتخابی به‌دست می‌آید.</li>
 <li>کیفیت داده «ضعیف» می‌شود اگر بیش از ۵۰٪ نمونه‌ها مقدار ثابت داشته باشند یا ۶ ضربهٔ بزرگ‌تر از ۰.۱ m/s² با فاصلهٔ بیش از ۰.۵ s رخ دهد.</li>
-<li>فرکانس نمونه‌برداری واقعی از اختلاف زمان‌های ضبط محاسبه می‌شود. تفکیک فرکانسی = ۱ ÷ طول ضبط (s).</li>
+<li>فرکانس نمونه‌برداری واقعی از اختلاف زمان‌های ضبط محاسبه می‌شود. تفکیک فرکانسی = نرخ نمونه‌برداری ÷ تعداد نمونه‌های هر قطعهٔ Welch (با قطعهٔ ۱۶ ثانیه‌ای در ۵۰ هرتز ≈ ۰٫۰۶۳ هرتز).</li>
 <li>برای کاهش عدم‌قطعیت، ضبط را ۳۰–۶۰ s انجام بده و چند ضبط مستقل بگیر.</li>
 </ul>
 
 <h3 style="color:#f472c9;">۸) منبع آیین‌نامه و سلب مسئولیت</h3>
-<p>معادلات پریود تجربی از آیین‌نامهٔ ۲۸۰۰ ایران (ویرایش چهارم) و سایر کدهای انتخاب‌شده (ASCE 7، Eurocode 8) گرفته شده‌اند. شمارهٔ دقیق بند/صفحهٔ هر معادله باید با نسخهٔ رسمی استاندارد بازبینی شود. نتیجهٔ این برنامه برای تصمیم‌گیری ایمنی، طراحی یا ارزیابی سازه کافی نیست و باید با اندازه‌گیری‌های مستقل و نظر مهندس سازه تأیید شود. گواهی HTTPS خودامضا فقط برای اتصال محلی بین گوشی و همین رایانه است.</p>
+<p>معادلات پریود تجربی از آیین‌نامهٔ ۲۸۰۰ ایران (ویرایش پنجم) و سایر کدهای انتخاب‌شده (ASCE 7، Eurocode 8) گرفته شده‌اند. شمارهٔ دقیق بند/صفحهٔ هر معادله باید با نسخهٔ رسمی استاندارد بازبینی شود. نتیجهٔ این برنامه برای تصمیم‌گیری ایمنی، طراحی یا ارزیابی سازه کافی نیست و باید با اندازه‌گیری‌های مستقل و نظر مهندس سازه تأیید شود. گواهی HTTPS خودامضا فقط برای اتصال محلی بین گوشی و همین رایانه است.</p>
 """
 
 HELP_HEAD_EN = """
@@ -235,6 +238,8 @@ between these two numbers. Default <b>0.5 to 10 Hz</b> is right for most ordinar
 (but phone accuracy below 0.5 Hz is low).</li>
 <li>Very short, stiff building (1 to 2 storeys): you may set the upper bound to 15 to see higher peaks.</li>
 <li>If the peak touches the band edge, the app warns; widen the band and re-analyse.</li>
+<li>Changing the band only changes which peak is selected; if the main peak stays inside the band, the measured period does not change.
+Height and structural system change the empirical period, not the measured period.</li>
 </ul>
 
 <p><b>d) Recording axis — which direction to measure?</b> The phone records acceleration in three directions:
@@ -290,15 +295,15 @@ H = 15, band 0.5 to 10, axis 'Auto'. Empirical period is 0.538 s and the cap is 
 
 <h3 style="color:#f472c9;">7) Method and indicators (SNR and thresholds)</h3>
 <ul>
-<li><b>SNR</b> = 10·log10(peak PSD / median background PSD). 'Good': SNR>=10 dB; 'Fair': 6-10 dB; 'Poor': <6 dB.</li>
+<li><b>SNR</b> = peak PSD / median background PSD (excluding the peak itself). 'Good': SNR >= 5; 'Fair': 2.5 to 5; 'Poor': below 2.5 (about 14, 8 and 4 dB).</li>
 <li>Period is the inverse of the peak PSD frequency in the chosen band.</li>
 <li>Data quality is 'Poor' if more than 50% of samples are constant or 6 impacts larger than 0.1 m/s2 occur more than 0.5 s apart.</li>
-<li>The real sampling rate is computed from recording time stamps. Frequency resolution = 1 / recording length (s).</li>
+<li>The real sampling rate is computed from recording time stamps. Frequency resolution = sampling rate / samples per Welch segment (16 s segments at 50 Hz give about 0.063 Hz).</li>
 <li>To reduce uncertainty, record 30-60 s and take several independent recordings.</li>
 </ul>
 
 <h3 style="color:#f472c9;">8) Code source and disclaimer</h3>
-<p>Empirical period equations are taken from the Iranian Standard 2800 (4th edition) and other selected codes (ASCE 7, Eurocode 8).
+<p>Empirical period equations are taken from the Iranian Standard 2800 (5th edition) and other selected codes (ASCE 7, Eurocode 8).
 The exact clause/page number of each equation should be checked against the official standard. The result of this app is not enough for safety, design or assessment decisions and must be confirmed with independent measurements and a structural engineer. The self-signed HTTPS certificate is only for the local connection between phone and this computer.</p>
 """
 
@@ -320,6 +325,7 @@ class PulsePage(QWidget):
         self._card_bytes: bytes | None = None
         self._preview_pixmap: QPixmap | None = None
         self.server: RecordingServer | None = None
+        self._suspend_auto = False
 
         self._build_ui()
 
@@ -358,6 +364,7 @@ class PulsePage(QWidget):
                     w.deleteLater()
             # detach
             QWidget().setLayout(old)
+        self._suspend_auto = True
         self._build_ui()
         # Restore inputs.
         if sys_key is not None:
@@ -368,6 +375,7 @@ class PulsePage(QWidget):
             self.fmin_edit.setText(str(fmin))
             self.fmax_edit.setText(str(fmax))
             self.axis_combo.setCurrentIndex(int(axis_idx))
+        self._suspend_auto = False
         # Restore recording/analysis.
         if rec is not None:
             self.recording = None
@@ -382,8 +390,12 @@ class PulsePage(QWidget):
     # ------------------------------------------------------------------
     def _build_controls(self) -> QWidget:
         frame = card(self)
-        frame.setFixedWidth(350)
-        lay = card_body(frame, "نبض سازه — ضبط و پردازش", scroll=True)
+        frame.setFixedWidth(350 if lang() == "fa" else 430)
+        lay = card_body(
+            frame,
+            L("نبض سازه — ضبط و پردازش", "Saze Pulse — recording and analysis"),
+            scroll=True,
+        )
 
         self.phone_btn = QPushButton(L("ضبط با گوشی — شروع", "Record with phone — start"), frame)
         self.phone_btn.setObjectName("Primary")
@@ -403,7 +415,7 @@ class PulsePage(QWidget):
         self.url_label.setVisible(False)
         lay.addWidget(self.url_label)
         lay.addWidget(hint(phone_help(), frame))
-        self.help_btn = QPushButton(L("راهنما و شرایط استفاده", "Help & terms of use"), frame)
+        self.help_btn = QPushButton(L("راهنما و شرایط استفاده", "Help and terms of use"), frame)
         self.help_btn.setObjectName("Secondary")
         self.help_btn.clicked.connect(self._show_help)
         lay.addWidget(self.help_btn)
@@ -430,7 +442,7 @@ class PulsePage(QWidget):
             QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
         )
         self.system_combo.setMinimumContentsLength(10)
-        self.system_combo.setFixedWidth(175)
+        self.system_combo.setFixedWidth(175 if lang() == "fa" else 260)
         for key, (label, _coef, _expo, formula) in CODE_SYSTEMS.items():
             display = CODE_LABELS_EN.get(key, label) if lang() == "en" else label
             self.system_combo.addItem(display, key)
@@ -442,19 +454,66 @@ class PulsePage(QWidget):
         self.fmin_edit = num_edit("0.5", frame, 100)
         self.fmax_edit = num_edit("10", frame, 100)
         self.axis_combo = QComboBox(frame)
-        self.axis_combo.setFixedWidth(175)
-        self.axis_combo.addItems(["خودکار (افقی قوی‌تر)", "x", "y", "z"])
-        field(grid, 0, "سیستم سازه", self.system_combo, "۲۸۰۰ ویرایش پنجم، روابط ۳-۶ تا ۳-۹")
-        field(grid, 1, "ارتفاع H (m)", self.height_edit, "از تراز پایه تا بالاترین تراز بام، بر حسب متر. مثال: ۵ طبقهٔ ۳ متری ≈ ۱۵ متر")
-        field(grid, 2, "حد پایین (Hz)", self.fmin_edit, "حد پایین بازهٔ جست‌وجوی قله. پیش‌فرض ۰٫۵ (گوشی زیر آن پرنویز است)")
-        field(grid, 3, "حد بالا (Hz)", self.fmax_edit, "حد بالا بازهٔ جست‌وجوی قله. پیش‌فرض ۱۰")
-        field(grid, 4, "محور ضبط", self.axis_combo, "خودکار: افقی قوی‌تر (بین x و y). z عمودی است و برای پریود کنار گذاشته می‌شود")
+        self.axis_combo.setFixedWidth(175 if lang() == "fa" else 240)
+        self.axis_combo.addItems(
+            [L("خودکار (افقی قوی‌تر)", "Auto (stronger horizontal)"), "x", "y", "z"]
+        )
+        field(
+            grid, 0, L("سیستم سازه", "Structural system"), self.system_combo,
+            L("۲۸۰۰ ویرایش پنجم، روابط ۳-۶ تا ۳-۹", "2800, 5th edition, relations 3-6 to 3-9"),
+        )
+        field(
+            grid, 1, L("ارتفاع H (m)", "Height H (m)"), self.height_edit,
+            L(
+                "از تراز پایه تا بالاترین تراز بام، بر حسب متر. مثال: ۵ طبقهٔ ۳ متری ≈ ۱۵ متر",
+                "From base level to top roof level, in metres. Example: 5 storeys of 3 m ≈ 15 m",
+            ),
+        )
+        field(
+            grid, 2, L("حد پایین (Hz)", "Lower bound (Hz)"), self.fmin_edit,
+            L(
+                "حد پایین بازهٔ جست‌وجوی قله. پیش‌فرض ۰٫۵ (گوشی زیر آن پرنویز است)",
+                "Lower end of the peak search band. Default 0.5 (phone is noisy below it)",
+            ),
+        )
+        field(
+            grid, 3, L("حد بالا (Hz)", "Upper bound (Hz)"), self.fmax_edit,
+            L(
+                "حد بالا بازهٔ جست‌وجوی قله. پیش‌فرض ۱۰",
+                "Upper end of the peak search band. Default 10",
+            ),
+        )
+        field(
+            grid, 4, L("محور ضبط", "Recording axis"), self.axis_combo,
+            L(
+                "خودکار: افقی قوی‌تر (بین x و y). z عمودی است و برای پریود کنار گذاشته می‌شود",
+                "Auto: stronger horizontal (x or y). z is vertical and not used for the period",
+            ),
+        )
         lay.addLayout(grid)
 
         self.run_btn = QPushButton(L("تحلیل پریود", "Analyze period"), frame)
         self.run_btn.setObjectName("Primary")
         self.run_btn.clicked.connect(self.compute)
         lay.addWidget(self.run_btn)
+        lay.addWidget(
+            hint(
+                L(
+                    "پریود اندازه‌گیری‌شده از فایل ضبط می‌آید و با تغییر ارتفاع عوض نمی‌شود. "
+                    "ارتفاع و سیستم سازه پریود تجربی را عوض می‌کنند؛ حد پایین و بالا فقط "
+                    "بازهٔ جست‌وجوی قله در طیف را تعیین می‌کنند.",
+                    "The measured period comes from the recording and does not change with height. "
+                    "Height and structural system change the empirical period; the lower and upper "
+                    "bounds only set where the peak is searched in the spectrum.",
+                ),
+                frame,
+            )
+        )
+        self.system_combo.currentIndexChanged.connect(self._auto_recompute)
+        self.height_edit.editingFinished.connect(self._auto_recompute)
+        self.fmin_edit.editingFinished.connect(self._auto_recompute)
+        self.fmax_edit.editingFinished.connect(self._auto_recompute)
+        self.axis_combo.currentIndexChanged.connect(self._auto_recompute)
 
         exports = QHBoxLayout()
         self.png_btn = QPushButton(L("کارت PNG", "PNG card"), frame)
@@ -488,10 +547,17 @@ class PulsePage(QWidget):
         lay.addStretch(1)
         lay.addWidget(
             hint(
-                "روش: بازنمونه‌برداری روی شبکهٔ یکنواخت، حذف روند خطی، طیف چگالی قدرت "
-                "با پنجرهٔ هَن (Welch) و پالایش قله با درون‌یابی سهمی. مقایسه با پریود "
-                "تجربی ۲۸۰۰ ویرایش پنجم (روابط ۳-۶ تا ۳-۹) و سقف ۱٫۴ برابر آن. "
-                "گوشی روی کف بالاترین طبقه و ثابت؛ این ابزار غربالگری است، نه گزارش طراحی.",
+                L(
+                    "روش: بازنمونه‌برداری روی شبکهٔ یکنواخت، حذف روند خطی، طیف چگالی قدرت "
+                    "با پنجرهٔ هَن (Welch، قطعه‌های ۱۶ ثانیه‌ای) و پالایش قله با درون‌یابی سهمی. مقایسه با پریود "
+                    "تجربی ۲۸۰۰ ویرایش پنجم (روابط ۳-۶ تا ۳-۹) و سقف ۱٫۴ برابر آن. "
+                    "گوشی روی کف بالاترین طبقه و ثابت؛ این ابزار غربالگری است، نه گزارش طراحی.",
+                    "Method: resampling on a uniform grid, linear detrend, Welch power "
+                    "spectral density (16 s segments), and peak refinement by parabolic interpolation. Compared "
+                    "with the empirical 2800 period, 5th edition (relations 3-6 to 3-9), and a cap "
+                    "of 1.4 times it. Phone on the top-floor floor, stationary; this is a "
+                    "screening tool, not a design report.",
+                ),
                 frame,
             )
         )
@@ -499,20 +565,30 @@ class PulsePage(QWidget):
 
     def _build_results(self) -> QWidget:
         frame = card(self)
-        lay = card_body(frame, "پریود پایه و مقایسه با آیین‌نامه")
+        lay = card_body(
+            frame,
+            L("پریود پایه و مقایسه با آیین‌نامه", "Fundamental period and code comparison"),
+        )
 
         cards = QHBoxLayout()
         self.cards = {
-            "period": StatCard("پریود اندازه‌گیری‌شده", unit="s", color=PALETTE["accent"]),
-            "code": StatCard("پریود تجربی ۲۸۰۰", unit="s", color=PALETTE["teal"]),
-            "ratio": StatCard("نسبت به تجربی", color=PALETTE["warning"]),
-            "freq": StatCard("فرکانس قله", unit="Hz", color=PALETTE["danger"]),
+            "period": StatCard(
+                L("پریود اندازه‌گیری‌شده", "Measured period"), unit="s", color=PALETTE["accent"]
+            ),
+            "code": StatCard(
+                L("پریود تجربی ۲۸۰۰", "Empirical 2800 period"), unit="s", color=PALETTE["teal"]
+            ),
+            "ratio": StatCard(L("نسبت به تجربی", "Ratio to empirical"), color=PALETTE["warning"]),
+            "freq": StatCard(L("فرکانس قله", "Peak frequency"), unit="Hz", color=PALETTE["danger"]),
         }
         for widget in self.cards.values():
             cards.addWidget(widget)
         lay.addLayout(cards)
 
-        self.verdict = QLabel("نتیجه پس از تحلیل اینجا نمایش داده می‌شود.", frame)
+        self.verdict = QLabel(
+            L("نتیجه پس از تحلیل اینجا نمایش داده می‌شود.", "Result will appear here after analysis."),
+            frame,
+        )
         self.verdict.setWordWrap(True)
         self.verdict.setObjectName("Hint")
         lay.addWidget(self.verdict)
@@ -528,9 +604,13 @@ class PulsePage(QWidget):
 
         self.tabs = QTabWidget(frame)
         self.psd_panel = ChartPanel(frame, min_height=215)
-        self.psd_panel.set_title_fa("طیف چگالی قدرت و قلهٔ پریود")
+        self.psd_panel.set_title_fa(
+            L("طیف چگالی قدرت و قلهٔ پریود", "Power spectral density and period peak")
+        )
         self.signal_panel = ChartPanel(frame, min_height=215)
-        self.signal_panel.set_title_fa("سیگنال ضبط‌شده (شتاب افقی)")
+        self.signal_panel.set_title_fa(
+            L("سیگنال ضبط‌شده (شتاب افقی)", "Recorded signal (horizontal acceleration)")
+        )
 
         self.preview_label = QLabel(frame)
         self.preview_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -556,10 +636,11 @@ class PulsePage(QWidget):
         )
         self.help_browser.setMinimumHeight(215)
 
-        self.tabs.addTab(self.psd_panel, "طیف قدرت PSD")
-        self.tabs.addTab(self.signal_panel, "سیگنال")
-        self.tabs.addTab(self.preview_scroll, "کارت خروجی")
-        self.tabs.addTab(self.help_browser, "راهنما و شرایط استفاده")
+        self.tabs.addTab(self.psd_panel, L("طیف قدرت PSD", "Power spectrum (PSD)"))
+        self.tabs.addTab(self.signal_panel, L("سیگنال", "Signal"))
+        self.tabs.addTab(self.preview_scroll, L("کارت خروجی", "Output card"))
+        self.tabs.addTab(self.help_browser, L("راهنما و شرایط استفاده", "Help and terms"))
+        self.tabs.currentChanged.connect(self._on_tab_changed)
         lay.addWidget(self.tabs, 1)
 
         self.table = table([L("کمیت", "Quantity"), L("مقدار", "Value")], frame)
@@ -618,7 +699,12 @@ class PulsePage(QWidget):
             self.load_path(path)
         except (OSError, ValueError) as exc:
             QMessageBox.warning(
-                self, "ضبط گوشی", f"دادهٔ دریافتی از گوشی خوانده نشد: {exc}"
+                self,
+                L("ضبط گوشی", "Phone recording"),
+                L(
+                    f"دادهٔ دریافتی از گوشی خوانده نشد: {exc}",
+                    f"Could not read the data received from the phone: {exc}",
+                ),
             )
             return
         self.compute()
@@ -632,16 +718,19 @@ class PulsePage(QWidget):
     def load_dialog(self) -> None:
         path, _filter = QFileDialog.getOpenFileName(
             self,
-            "انتخاب فایل ضبط گوشی",
+            L("انتخاب فایل ضبط گوشی", "Choose phone recording file"),
             "",
-            "فایل CSV یا TXT (*.csv *.txt);;همهٔ فایل‌ها (*)",
+            L(
+                "فایل CSV یا TXT (*.csv *.txt);;همهٔ فایل‌ها (*)",
+                "CSV or TXT file (*.csv *.txt);;All files (*)",
+            ),
         )
         if not path:
             return
         try:
             self.load_path(path)
         except (OSError, ValueError) as exc:
-            QMessageBox.warning(self, "فایل ضبط", str(exc))
+            QMessageBox.warning(self, L("فایل ضبط", "Recording file"), str(exc))
             return
         self.compute()
 
@@ -651,37 +740,57 @@ class PulsePage(QWidget):
 
     def set_recording(self, recording: PulseRecording) -> None:
         self.recording = recording
-        axes = "، ".join(recording.axes)
+        axes = ", ".join(recording.axes)
+        demo = (
+            "\n" + L(
+                "نوع: نمونهٔ مصنوعی برای آزمایش (ضبط واقعی نیست)",
+                "Type: synthetic demo for testing (not a real recording)",
+            )
+            if self._is_demo()
+            else ""
+        )
         self.source_label.setText(
-            f"فایل: {recording.source}\nمدت: {recording.duration_s:.1f} ثانیه | "
-            f"نرخ نمونه: {recording.fs_median:.1f} هرتز | محورها: {axes}"
+            L(
+                f"فایل: {recording.source}\nمدت: {recording.duration_s:.1f} ثانیه | "
+                f"نرخ نمونه: {recording.fs_median:.1f} هرتز | محورها: {axes}",
+                f"File: {recording.source}\nLength: {recording.duration_s:.1f} s | "
+                f"Sampling rate: {recording.fs_median:.1f} Hz | Axes: {axes}",
+            )
+            + demo
         )
         self.status_message.emit(
-            f"نبض سازه: فایل {recording.source} بارگذاری شد "
-            f"({recording.n_samples} نمونه، {recording.duration_s:.1f} ثانیه)"
+            L(
+                f"نبض سازه: فایل {recording.source} بارگذاری شد "
+                f"({recording.n_samples} نمونه، {recording.duration_s:.1f} ثانیه)",
+                f"Saze Pulse: file {recording.source} loaded "
+                f"({recording.n_samples} samples, {recording.duration_s:.1f} s)",
+            )
         )
 
-    # ------------------------------------------------------------------
+
     def compute(self) -> None:
         if self.recording is None:
             QMessageBox.information(
                 self,
-                "نبض سازه",
-                "ابتدا با «ضبط با گوشی» یک ضبط بگیر، یا فایل CSV ضبط‌شده را انتخاب کن.",
+                L("نبض سازه", "Saze Pulse"),
+                L(
+                    "ابتدا با «ضبط با گوشی» یک ضبط بگیر، یا فایل CSV ضبط‌شده را انتخاب کن.",
+                    "First take a recording with 'Record with phone', or open a recorded CSV file.",
+                ),
             )
             return
         try:
             system = str(self.system_combo.currentData() or "rc_mrf")
-            height = read_float(self.height_edit, "ارتفاع ساختمان")
-            f_min = read_float(self.fmin_edit, "حد پایین بازه")
-            f_max = read_float(self.fmax_edit, "حد بالا بازه")
+            height = read_float(self.height_edit, L("ارتفاع ساختمان", "Building height"))
+            f_min = read_float(self.fmin_edit, L("حد پایین بازه", "Lower bound"))
+            f_max = read_float(self.fmax_edit, L("حد بالا بازه", "Upper bound"))
             axis = ("auto", "x", "y", "z")[self.axis_combo.currentIndex()]
             code = code_period(system, height)
             analysis = analyze_recording(
                 self.recording, axis=axis, f_min=f_min, f_max=f_max
             )
         except ValueError as exc:
-            QMessageBox.warning(self, "ورودی نامعتبر", str(exc))
+            QMessageBox.warning(self, L("ورودی نامعتبر", "Invalid input"), str(exc))
             return
         comparison = compare_code(analysis.peak_period_s, code)
         self.analysis = analysis
@@ -689,9 +798,14 @@ class PulsePage(QWidget):
         self.comparison = comparison
         self._update_view()
         self.status_message.emit(
-            f"نبض سازه: پریود {analysis.peak_period_s:.3f} ثانیه (قلهٔ "
-            f"{analysis.peak_hz:.3f} هرتز، کیفیت {analysis.quality}) | تجربی ۲۸۰۰: "
-            f"{code.period_s:.3f} ثانیه | {comparison.verdict}"
+            L(
+                f"نبض سازه: پریود {analysis.peak_period_s:.3f} ثانیه (قلهٔ "
+                f"{analysis.peak_hz:.3f} هرتز، کیفیت {analysis.quality}) | تجربی ۲۸۰۰: "
+                f"{code.period_s:.3f} ثانیه | {comparison.verdict}",
+                f"Saze Pulse: period {analysis.peak_period_s:.3f} s (peak "
+                f"{analysis.peak_hz:.3f} Hz, quality {analysis.quality_en}) | empirical 2800: "
+                f"{code.period_s:.3f} s | {comparison.verdict_en}",
+            )
         )
 
     def _update_view(self) -> None:
@@ -705,26 +819,35 @@ class PulsePage(QWidget):
 
         if not analysis.data_ok:
             self.verdict.setText(
-                f"هشدار کیفیت داده: نتیجه قابل اتکا نیست — {comparison.verdict}."
+                f"{L('هشدار کیفیت داده: نتیجه قابل اتکا نیست', 'Data quality warning: result may not be reliable')} "
+                f"— {comparison.verdict_en if lang() == 'en' else comparison.verdict}."
             )
             self.verdict.setStyleSheet(
                 "background:#3d2326;border:1px solid #7a3539;color:#ffb3b3;"
                 "border-radius:12px;padding:10px 14px;"
             )
         elif comparison.severity == "ok":
-            self.verdict.setText(f"{comparison.verdict} — {comparison.note}")
+            self.verdict.setText(
+                f"{comparison.verdict_en if lang() == 'en' else comparison.verdict} — "
+                f"{comparison.note_en if lang() == 'en' else comparison.note}"
+            )
             self.verdict.setStyleSheet(
                 "background:#1e3a31;border:1px solid #2f6b52;color:#7fe0b0;"
                 "border-radius:12px;padding:10px 14px;"
             )
         else:
-            self.verdict.setText(f"{comparison.verdict} — {comparison.note}")
+            self.verdict.setText(
+                f"{comparison.verdict_en if lang() == 'en' else comparison.verdict} — "
+                f"{comparison.note_en if lang() == 'en' else comparison.note}"
+            )
             self.verdict.setStyleSheet(
                 "background:#3a3020;border:1px solid #5e4a22;color:#f0c56b;"
                 "border-radius:12px;padding:10px 14px;"
             )
         if analysis.warnings:
-            self.quality_banner.setText("\n".join(analysis.warnings))
+            self.quality_banner.setText(
+                "\n".join(analysis.warnings_en if lang() == "en" else analysis.warnings)
+            )
             self.quality_banner.setVisible(True)
         else:
             self.quality_banner.setVisible(False)
@@ -733,7 +856,7 @@ class PulsePage(QWidget):
         self._plot_signal()
         self._fill_table()
         self._card_bytes = card_png_bytes(
-            analysis, code, comparison, source=analysis.source
+            analysis, code, comparison, source=self._source_display()
         )
         pixmap = QPixmap()
         pixmap.loadFromData(self._card_bytes)
@@ -742,15 +865,43 @@ class PulsePage(QWidget):
         self.png_btn.setEnabled(True)
         self.pdf_btn.setEnabled(True)
 
+    def _is_demo(self) -> bool:
+        return self.recording is not None and self.recording.is_demo
+
+    def _source_display(self) -> str:
+        """Source name for cards, tables and reports, with a demo marker."""
+        if self.analysis is not None:
+            source = self.analysis.source
+        elif self.recording is not None:
+            source = self.recording.source
+        else:
+            source = ""
+        if self._is_demo():
+            return source + L(" — نمونهٔ مصنوعی", " — synthetic demo")
+        return source
+
+    def _auto_recompute(self, *_args) -> None:
+        """Recalculate when an input changes and a recording is loaded."""
+        if self._suspend_auto or self.recording is None:
+            return
+        self.compute()
+
+    def _on_tab_changed(self, index: int) -> None:
+        if self.tabs.widget(index) is self.preview_scroll:
+            QTimer.singleShot(0, self._fit_preview)
+
     def _fit_preview(self) -> None:
         if self._preview_pixmap is None:
             return
-        width = self.preview_scroll.viewport().width() - 8
-        if width < 200:
-            width = 520
+        viewport = self.preview_scroll.viewport().size()
+        width = max(200, min(viewport.width() - 8, 1000))
+        height = max(120, viewport.height() - 8)
         self.preview_label.setPixmap(
-            self._preview_pixmap.scaledToWidth(
-                min(width, 1000), Qt.TransformationMode.SmoothTransformation
+            self._preview_pixmap.scaled(
+                width,
+                height,
+                Qt.AspectRatioMode.KeepAspectRatio,
+                Qt.TransformationMode.SmoothTransformation,
             )
         )
 
@@ -764,7 +915,7 @@ class PulsePage(QWidget):
             return
         canvas = self.psd_panel.canvas
         canvas.clear_axes()
-        canvas.set_labels("", "فرکانس (Hz)", "چگالی قدرت PSD")
+        canvas.set_labels("", L("فرکانس (Hz)", "Frequency (Hz)"), L("چگالی قدرت PSD", "PSD (power density)"))
         upper = min(analysis.f_max_hz * 1.3, analysis.fs_hz / 2.0)
         mask = analysis.freqs_hz <= upper
         canvas.add_series(
@@ -775,12 +926,37 @@ class PulsePage(QWidget):
             linewidth=1.5,
         )
         ax = canvas.ax
-        ax.axvspan(analysis.f_min_hz, analysis.f_max_hz, color="#36303a", zorder=0)
-        ax.axvline(analysis.peak_hz, color=PALETTE["danger"], linestyle="--", linewidth=1.1)
-        ax.axvline(
-            1.0 / code.period_s, color=PALETTE["warning"], linestyle=":", linewidth=1.3
+        ax.axvspan(
+            analysis.f_min_hz, analysis.f_max_hz, color="#f472c9", alpha=0.08, zorder=0
         )
+        ax.axvline(analysis.peak_hz, color=PALETTE["danger"], linestyle="--", linewidth=1.1)
+        code_hz = 1.0 / code.period_s
+        ax.axvline(code_hz, color=PALETTE["warning"], linestyle=":", linewidth=1.3)
         canvas.finalize(legend=False)
+        _lo, hi = ax.get_ylim()
+        x0, x1 = ax.get_xlim()
+        span = max(x1 - x0, 1e-9)
+        peak_right = analysis.peak_hz <= x0 + 0.72 * span
+        ax.text(
+            analysis.peak_hz + (0.014 * span if peak_right else -0.014 * span),
+            hi * 0.97,
+            L(f"قله {analysis.peak_hz:.2f} Hz", f"peak {analysis.peak_hz:.2f} Hz"),
+            color="#ff8a8a",
+            fontsize=8.5,
+            ha="left" if peak_right else "right",
+            va="top",
+        )
+        code_left = code_hz <= analysis.peak_hz
+        ax.text(
+            code_hz + (-0.014 * span if code_left else 0.014 * span),
+            hi * 0.62,
+            L("فرکانس تجربی", "code frequency"),
+            color="#f0c56b",
+            fontsize=8.0,
+            ha="center",
+            va="top",
+            rotation=90,
+        )
         canvas.draw_idle()
 
     def _plot_signal(self) -> None:
@@ -797,7 +973,7 @@ class PulsePage(QWidget):
             color=PALETTE["teal"],
             linewidth=0.8,
         )
-        canvas.set_labels("", "زمان (s)", "شتاب (g)")
+        canvas.set_labels("", L("زمان (s)", "Time (s)"), L("شتاب (g)", "Acceleration (g)"))
         canvas.finalize(legend=False)
         canvas.draw_idle()
 
@@ -808,80 +984,112 @@ class PulsePage(QWidget):
         fill_table(
             self.table,
             [
-                (L("فایل ضبط", "Recording file"), analysis.source),
+                (L("فایل ضبط", "Recording file"), self._source_display()),
                 (L("کد ردیابی", "Trace id"), analysis.trace_id or "—"),
                 (L("محور تحلیل", "Analysis axis"), analysis.axis),
                 (L("نرخ نمونه‌برداری (Hz)", "Sampling rate (Hz)"), round(analysis.fs_hz, 2)),
                 (L("مدت ضبط (s)", "Recording length (s)"), round(analysis.duration_s, 1)),
-                (L("بازهٔ جست‌وجو (Hz)", "Search band (Hz)"), f"{analysis.f_min_hz:g} to {analysis.f_max_hz:g}"),
+                (
+                    L("بازهٔ جست‌وجو (Hz)", "Search band (Hz)"),
+                    L(f"{analysis.f_min_hz:g} تا {analysis.f_max_hz:g}", f"{analysis.f_min_hz:g} to {analysis.f_max_hz:g}"),
+                ),
                 (L("فرکانس قله (Hz)", "Peak frequency (Hz)"), round(analysis.peak_hz, 3)),
                 (L("پریود اندازه‌گیری‌شده (s)", "Measured period (s)"), round(analysis.peak_period_s, 3)),
                 (L("تفکیک فرکانسی (Hz)", "Frequency resolution (Hz)"), round(analysis.resolution_hz, 3)),
                 (L("نسبت قله به زمینه (SNR)", "Peak-to-background (SNR)"), round(analysis.snr, 1)),
-                (L("کیفیت قله", "Peak quality"), analysis.quality),
+                (
+                    L("کیفیت قله", "Peak quality"),
+                    analysis.quality_en if lang() == "en" else analysis.quality,
+                ),
                 (
                     L("کیفیت داده", "Data quality"),
                     L("قابل اتکا", "Reliable") if analysis.data_ok else L("غیرقابل اتکا — هشدار", "Unreliable — warning"),
                 ),
                 (L("سهم نمونه‌های ثابت", "Constant samples share"), f"{analysis.flat_fraction * 100:.0f}%"),
                 (L("تعداد ضربه یا تکان", "Impacts/shocks"), analysis.spike_events),
-                (L("سیستم سازه", "Structural system"), code.label),
+                (L("سیستم سازه", "Structural system"), CODE_LABELS_EN.get(code.key, code.label) if lang() == "en" else code.label),
                 (L("رابطهٔ تجربی", "Empirical relation"), code.formula),
+                (L("نتیجهٔ تفسیر", "Interpretation"), L(comparison.note, comparison.note_en) if lang() == "en" else comparison.note),
                 (L("پریود تجربی (s)", "Empirical period (s)"), round(code.period_s, 3)),
                 (L(f"سقف {CODE_CAP_FACTOR:g} برابر (s)", f"Cap {CODE_CAP_FACTOR:g}x (s)"), round(code.cap_s, 3)),
                 (L("نسبت اندازه‌گیری به تجربی", "Measured / empirical"), round(comparison.ratio, 2)),
-                (L("نتیجه", "Verdict"), comparison.verdict),
+                (L("نتیجه", "Verdict"), L(comparison.verdict, comparison.verdict_en) if lang() == "en" else comparison.verdict),
             ],
         )
 
     # ------------------------------------------------------------------
     def save_png(self) -> None:
         if self.analysis is None or self.code is None or self.comparison is None:
-            QMessageBox.information(self, "کارت PNG", "ابتدا تحلیل پریود را اجرا کنید.")
+            QMessageBox.information(
+                self,
+                L("کارت PNG", "PNG card"),
+                L("ابتدا تحلیل پریود را اجرا کنید.", "Run the period analysis first."),
+            )
             return
         path, _filter = QFileDialog.getSaveFileName(
-            self, "ذخیرهٔ کارت PNG", "pulse-card.png", "تصویر PNG (*.png)"
+            self,
+            L("ذخیرهٔ کارت PNG", "Save PNG card"),
+            "pulse-card.png",
+            L("تصویر PNG (*.png)", "PNG image (*.png)"),
         )
         if not path:
             return
         try:
             target = write_card_png(
-                path, self.analysis, self.code, self.comparison, source=self.analysis.source
+                path, self.analysis, self.code, self.comparison, source=self._source_display()
             )
         except OSError as exc:
-            QMessageBox.warning(self, "ذخیرهٔ کارت PNG", str(exc))
+            QMessageBox.warning(self, L("ذخیرهٔ کارت PNG", "Save PNG card"), str(exc))
             return
-        self.status_message.emit(f"کارت نبض سازه ذخیره شد: {target}")
+        self.status_message.emit(
+            L(f"کارت نبض سازه ذخیره شد: {target}", f"Saze Pulse card saved: {target}")
+        )
 
     def save_pdf(self) -> None:
         if self.analysis is None or self.code is None or self.comparison is None:
-            QMessageBox.information(self, "گزارش PDF", "ابتدا تحلیل پریود را اجرا کنید.")
+            QMessageBox.information(
+                self,
+                L("گزارش PDF", "PDF report"),
+                L("ابتدا تحلیل پریود را اجرا کنید.", "Run the period analysis first."),
+            )
             return
         path, _filter = QFileDialog.getSaveFileName(
-            self, "ذخیرهٔ گزارش PDF", "pulse-report.pdf", "گزارش PDF (*.pdf)"
+            self,
+            L("ذخیرهٔ گزارش PDF", "Save PDF report"),
+            "pulse-report.pdf",
+            L("گزارش PDF (*.pdf)", "PDF report (*.pdf)"),
         )
         if not path:
             return
         try:
             target = write_card_pdf(
-                path, self.analysis, self.code, self.comparison, source=self.analysis.source
+                path, self.analysis, self.code, self.comparison, source=self._source_display()
             )
         except OSError as exc:
-            QMessageBox.warning(self, "ذخیرهٔ گزارش PDF", str(exc))
+            QMessageBox.warning(self, L("ذخیرهٔ گزارش PDF", "Save PDF report"), str(exc))
             return
-        self.status_message.emit(f"گزارش نبض سازه ذخیره شد: {target}")
+        self.status_message.emit(
+            L(f"گزارش نبض سازه ذخیره شد: {target}", f"Saze Pulse report saved: {target}")
+        )
 
     def save_project(self) -> None:
         if self.recording is None:
-            QMessageBox.information(self, "پروژه", "ابتدا یک ضبط بارگذاری کنید.")
+            QMessageBox.information(
+                self,
+                L("پروژه", "Project"),
+                L("ابتدا یک ضبط بارگذاری کنید.", "Load a recording first."),
+            )
             return
         path, _filter = QFileDialog.getSaveFileName(
-            self, "ذخیرهٔ پروژه", "pulse-project.spulse", "پروژهٔ نبض سازه (*.spulse *.json)"
+            self,
+            L("ذخیرهٔ پروژه", "Save project"),
+            "pulse-project.spulse",
+            L("پروژهٔ نبض سازه (*.spulse *.json)", "Saze Pulse project (*.spulse *.json)"),
         )
         if not path:
             return
         data = {
-            "version": "1.0.2",
+            "version": __version__,
             "inputs": {
                 "system": str(self.system_combo.currentData() or "rc_mrf"),
                 "height": self.height_edit.text(),
@@ -900,20 +1108,23 @@ class PulsePage(QWidget):
         try:
             Path(path).write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
         except OSError as exc:
-            QMessageBox.warning(self, "ذخیرهٔ پروژه", str(exc))
+            QMessageBox.warning(self, L("ذخیرهٔ پروژه", "Save project"), str(exc))
             return
-        self.status_message.emit(f"پروژه ذخیره شد: {path}")
+        self.status_message.emit(L(f"پروژه ذخیره شد: {path}", f"Project saved: {path}"))
 
     def open_project(self) -> None:
         path, _filter = QFileDialog.getOpenFileName(
-            self, "باز کردن پروژه", "", "پروژهٔ نبض سازه (*.spulse *.json)"
+            self,
+            L("باز کردن پروژه", "Open project"),
+            "",
+            L("پروژهٔ نبض سازه (*.spulse *.json)", "Saze Pulse project (*.spulse *.json)"),
         )
         if not path:
             return
         try:
             data = json.loads(Path(path).read_text(encoding="utf-8"))
         except (OSError, ValueError) as exc:
-            QMessageBox.warning(self, "باز کردن پروژه", str(exc))
+            QMessageBox.warning(self, L("باز کردن پروژه", "Open project"), str(exc))
             return
         inputs = data.get("inputs", {})
         self.system_combo.setCurrentIndex(
@@ -929,31 +1140,39 @@ class PulsePage(QWidget):
         self.axis_combo.setCurrentIndex(int(inputs.get("axis", 0)))
         # try to load the recording if the user provides it
         csv_path, _ = QFileDialog.getOpenFileName(
-            self, "انتخاب ضبط برای این پروژه", "", "فایل CSV یا TXT (*.csv *.txt)"
+            self,
+            L("انتخاب ضبط برای این پروژه", "Choose recording for this project"),
+            "",
+            L("فایل CSV یا TXT (*.csv *.txt)", "CSV or TXT file (*.csv *.txt)"),
         )
         if csv_path:
             try:
                 self.load_path(csv_path)
             except (OSError, ValueError) as exc:
-                QMessageBox.warning(self, "فایل ضبط", str(exc))
+                QMessageBox.warning(self, L("فایل ضبط", "Recording file"), str(exc))
                 return
             self.compute()
-        self.status_message.emit(f"پروژه بارگذاری شد: {path}")
+        self.status_message.emit(
+            L(f"پروژه بارگذاری شد: {path}", f"Project loaded: {path}")
+        )
 
     def repeat_analysis(self) -> None:
         paths, _ = QFileDialog.getOpenFileNames(
-            self, "انتخاب چند ضبط برای تکرارپذیری", "", "فایل CSV یا TXT (*.csv *.txt)"
+            self,
+            L("انتخاب چند ضبط برای تکرارپذیری", "Choose several recordings for repeatability"),
+            "",
+            L("فایل CSV یا TXT (*.csv *.txt)", "CSV or TXT file (*.csv *.txt)"),
         )
         if not paths:
             return
         try:
             system = str(self.system_combo.currentData() or "rc_mrf")
-            height = read_float(self.height_edit, "ارتفاع ساختمان")
-            f_min = read_float(self.fmin_edit, "حد پایین بازه")
-            f_max = read_float(self.fmax_edit, "حد بالا بازه")
+            height = read_float(self.height_edit, L("ارتفاع ساختمان", "Building height"))
+            f_min = read_float(self.fmin_edit, L("حد پایین بازه", "Lower bound"))
+            f_max = read_float(self.fmax_edit, L("حد بالا بازه", "Upper bound"))
             code = code_period(system, height)
         except ValueError as exc:
-            QMessageBox.warning(self, "ورودی نامعتبر", str(exc))
+            QMessageBox.warning(self, L("ورودی نامعتبر", "Invalid input"), str(exc))
             return
         periods = []
         lines = []
@@ -963,11 +1182,20 @@ class PulsePage(QWidget):
                 axis = ("auto", "x", "y", "z")[self.axis_combo.currentIndex()]
                 an = analyze_recording(rec, axis=axis, f_min=f_min, f_max=f_max)
                 periods.append(an.peak_period_s)
-                lines.append(f"{Path(p).name}: {an.peak_period_s:.3f} s ({an.peak_hz:.3f} Hz, {an.quality})")
+                quality_text = an.quality_en if lang() == "en" else an.quality
+                lines.append(
+                    f"{Path(p).name}: {an.peak_period_s:.3f} s ({an.peak_hz:.3f} Hz, {quality_text})"
+                )
             except (OSError, ValueError) as exc:
-                lines.append(f"{Path(p).name}: خطا — {exc}")
+                lines.append(
+                    L(f"{Path(p).name}: خطا — {exc}", f"{Path(p).name}: error — {exc}")
+                )
         if not periods:
-            QMessageBox.warning(self, "تکرارپذیری", "هیچ ضبط معتبری تحلیل نشد.")
+            QMessageBox.warning(
+                self,
+                L("تکرارپذیری", "Repeatability"),
+                L("هیچ ضبط معتبری تحلیل نشد.", "No valid recording was analysed."),
+            )
             return
         import statistics
         med = statistics.median(periods)
@@ -975,10 +1203,25 @@ class PulsePage(QWidget):
         cv = (statistics.pstdev(periods) / med * 100) if med else 0.0
         summary = (
             "\n".join(lines)
-            + f"\n\nمیانهٔ پریود: {med:.3f} s\n"
-            + f"دامنه (max-min): {rng:.3f} s\n"
-            + f"ضریب پراکندگی: {cv:.1f}٪\n"
-            + ("هشدار: پراکندگی زیاد است؛ شرایط ضبط را یکنواخت کن." if cv > 5.0 else "تکرارپذیری خوب است.")
+            + L(
+                f"\n\nمیانهٔ پریود: {med:.3f} s\n"
+                f"دامنه (max-min): {rng:.3f} s\n"
+                f"ضریب پراکندگی: {cv:.1f}٪\n",
+                f"\n\nMedian period: {med:.3f} s\n"
+                f"Range (max-min): {rng:.3f} s\n"
+                f"Coefficient of variation: {cv:.1f}%\n",
+            )
+            + L(
+                "هشدار: پراکندگی زیاد است؛ شرایط ضبط را یکنواخت کن." if cv > 5.0 else "تکرارپذیری خوب است.",
+                "Warning: spread is high; make the recording conditions uniform."
+                if cv > 5.0
+                else "Repeatability is good.",
+            )
         )
-        QMessageBox.information(self, "تکرارپذیری", summary)
-        self.status_message.emit(f"تکرارپذیری: {len(periods)} ضبط، میانه {med:.3f} s، پراکندگی {cv:.1f}٪")
+        QMessageBox.information(self, L("تکرارپذیری", "Repeatability"), summary)
+        self.status_message.emit(
+            L(
+                f"تکرارپذیری: {len(periods)} ضبط، میانه {med:.3f} s، پراکندگی {cv:.1f}٪",
+                f"Repeatability: {len(periods)} recordings, median {med:.3f} s, spread {cv:.1f}%",
+            )
+        )

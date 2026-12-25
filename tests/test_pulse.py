@@ -196,6 +196,19 @@ class PulseCsvTest(unittest.TestCase):
             read_pulse_csv(path)
 
 
+    def test_demo_flag_comes_only_from_csv_header(self) -> None:
+        t = np.arange(100) / 50.0
+        rows = "\n".join(
+            f"{ti:.4f},{0.01 * math.sin(2 * math.pi * 2.0 * ti):.5f}" for ti in t
+        )
+        plain = self.dir / "demo-building.csv"
+        plain.write_text("t_s,ax\n" + rows + "\n", encoding="utf-8")
+        self.assertFalse(read_pulse_csv(plain).is_demo)
+        marked = self.dir / "recording.csv"
+        marked.write_text("# demo=synthetic\nt_s,ax\n" + rows + "\n", encoding="utf-8")
+        self.assertTrue(read_pulse_csv(marked).is_demo)
+
+
 class PulseCodeTest(unittest.TestCase):
     def test_empirical_periods_match_the_equations(self) -> None:
         expected = {
@@ -408,6 +421,100 @@ class PulsePageTest(unittest.TestCase):
         for needle in ("شرایط استفاده", "ارتفاع H", "حد پایین", "حد بالا", "محور ضبط", "کف سخت", "کیفیت داده"):
             self.assertIn(needle, text)
         page.close()
+
+
+class BilingualTest(unittest.TestCase):
+    """Persian and English modes show the same numbers, each in its own language."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        from PySide6.QtWidgets import QApplication
+
+        from saze_pulse.ui.theme import apply_theme
+
+        cls.app = QApplication.instance() or QApplication([])
+        apply_theme(cls.app)
+
+    def tearDown(self) -> None:
+        from saze_pulse.i18n import set_lang
+
+        set_lang("fa")
+
+    def _page(self, lang: str):
+        from saze_pulse.i18n import set_lang
+        from saze_pulse.ui.page import PulsePage
+
+        set_lang(lang)
+        page = PulsePage()
+        page.height_edit.setText("15")
+        page.set_recording(synthetic_recording(freq_hz=3.0, duration=60.0))
+        page.compute()
+        return page
+
+    @staticmethod
+    def _figure_text(fig) -> str:
+        import matplotlib.text as mtext
+
+        return " ".join(item.get_text() for item in fig.findobj(mtext.Text))
+
+    def test_english_ui_and_card_have_no_persian_leftovers(self) -> None:
+        from saze_pulse.ui.card import _card_figure, _write_pdf_figure
+
+        page = self._page("en")
+        try:
+            texts = [page.tabs.tabText(i) for i in range(page.tabs.count())]
+            texts += [page.verdict.text(), page.source_label.text(), page.run_btn.text()]
+            texts += [page.system_combo.itemText(i) for i in range(page.system_combo.count())]
+            texts += [page.axis_combo.itemText(i) for i in range(page.axis_combo.count())]
+            texts += [card.title_label.text() for card in page.cards.values()]
+            for row in range(page.table.rowCount()):
+                for col in range(2):
+                    item = page.table.item(row, col)
+                    if item is not None:
+                        texts.append(item.text())
+            joined = "\n".join(texts)
+            self.assertIn("Below the 1.4x analysis cap", page.verdict.text())
+            self.assertNotRegex(joined, r"[\u0600-\u06FF]")
+            self.assertNotRegex(page.help_browser.toPlainText(), r"[\u0600-\u06FF]")
+            for fig in (
+                _card_figure(page.analysis, page.code, page.comparison),
+                _write_pdf_figure(page.analysis, page.code, page.comparison),
+            ):
+                self.assertNotRegex(self._figure_text(fig), r"[\u0600-\u06FF]")
+        finally:
+            page.close()
+
+    def test_persian_ui_and_card_match_english_numbers(self) -> None:
+        from saze_pulse.ui.card import _card_figure, _write_pdf_figure
+
+        fa = self._page("fa")
+        try:
+            fa_values = {key: card.value_label.text() for key, card in fa.cards.items()}
+            fa_verdict = fa.verdict.text()
+            fa_tabs = [fa.tabs.tabText(i) for i in range(fa.tabs.count())]
+            fa_help = fa.help_browser.toPlainText()
+            fa_pdf_text = self._figure_text(
+                _write_pdf_figure(fa.analysis, fa.code, fa.comparison, source="pulse_demo.csv")
+            )
+            fa_card_text = self._figure_text(
+                _card_figure(fa.analysis, fa.code, fa.comparison, source="pulse_demo.csv")
+            )
+        finally:
+            fa.close()
+        en = self._page("en")
+        try:
+            en_values = {key: card.value_label.text() for key, card in en.cards.items()}
+        finally:
+            en.close()
+        self.assertEqual(fa_values, en_values)
+        self.assertIn("زیر سقف", fa_verdict)
+        self.assertIn("راهنما و شرایط استفاده", fa_tabs[3])
+        self.assertIn("شرایط استفاده", fa_help)
+        self.assertIn("پریود اندازه‌گیری‌شده", fa_card_text)
+        self.assertNotIn(" to ", fa_pdf_text)
+        self.assertNotIn("1/T code", fa_card_text)
+        self.assertNotIn("1/T code", fa_pdf_text)
 
 
 if __name__ == "__main__":

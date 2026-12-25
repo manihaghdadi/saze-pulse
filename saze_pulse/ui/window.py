@@ -6,8 +6,9 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QSettings, Qt
 from PySide6.QtWidgets import (
+    QApplication,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -26,7 +27,12 @@ from .page import PulsePage
 class MainWindow(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
-        self.setWindowTitle(f"{APP_NAME} — {APP_SUBTITLE}")
+        self.setWindowTitle(
+            L(
+                f"{APP_NAME} — {APP_SUBTITLE}",
+                "Saze Pulse — Building period from ambient vibration",
+            )
+        )
         self.setMinimumSize(1180, 700)
         self.resize(1260, 800)
 
@@ -58,23 +64,27 @@ class MainWindow(QMainWindow):
         lay.setContentsMargins(26, 12, 26, 12)
         lay.setSpacing(14)
 
-        # Language flags (top-left, small)
-        flags = QHBoxLayout()
+        # Language flags (top-left, small). Keep IR on the left and US on the right
+        # in both layout directions.
+        flag_box = QWidget(header)
+        flag_box.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
+        flags = QHBoxLayout(flag_box)
+        flags.setContentsMargins(0, 0, 0, 0)
         flags.setSpacing(4)
-        self.flag_ir = QPushButton("🇮🇷", header)
-        self.flag_us = QPushButton("🇺🇸", header)
+        self.flag_ir = QPushButton("🇮🇷", flag_box)
+        self.flag_us = QPushButton("🇺🇸", flag_box)
         for b in (self.flag_ir, self.flag_us):
             b.setFixedSize(26, 22)
             b.setStyleSheet("font-size:12pt;padding:0;border:1px solid #3d4249;border-radius:6px;background:#23262b;")
-        self.flag_ir.clicked.connect(lambda: self._set_language("fa"))
-        self.flag_us.clicked.connect(lambda: self._set_language("en"))
+        self.flag_ir.clicked.connect(lambda: self._choose_language("fa"))
+        self.flag_us.clicked.connect(lambda: self._choose_language("en"))
         flags.addWidget(self.flag_ir)
         flags.addWidget(self.flag_us)
-        lay.addLayout(flags)
+        lay.addWidget(flag_box)
 
         titles = QVBoxLayout()
         titles.setSpacing(1)
-        self.title_label = QLabel(APP_NAME)
+        self.title_label = QLabel(L(APP_NAME, "Saze Pulse"))
         self.title_label.setObjectName("PageTitle")
         self.subtitle_label = QLabel(
             L("پریود پایهٔ ساختمان از ضبط شتاب‌سنج گوشی و مقایسه با ۲۸۰۰ ویرایش پنجم",
@@ -92,16 +102,33 @@ class MainWindow(QMainWindow):
         lay.addWidget(self.chip)
         return header
 
+    def _choose_language(self, new_lang: str) -> None:
+        """Switch language and remember the choice for the next start."""
+        QSettings("SazePulse", "SazePulse").setValue("lang", new_lang)
+        self._set_language(new_lang)
+
     def _set_language(self, new_lang: str) -> None:
         set_lang(new_lang)
-        self.title_label.setText(APP_NAME)
+        app = QApplication.instance()
+        if app is not None:
+            app.setLayoutDirection(
+                Qt.LayoutDirection.RightToLeft
+                if lang() == "fa"
+                else Qt.LayoutDirection.LeftToRight
+            )
+        self.title_label.setText(L(APP_NAME, "Saze Pulse"))
         self.subtitle_label.setText(
             L("پریود پایهٔ ساختمان از ضبط شتاب‌سنج گوشی و مقایسه با ۲۸۰۰ ویرایش پنجم",
               "Building fundamental period from phone accelerometer and comparison with seismic code")
         )
         self.chip.setText(L(f"نسخهٔ {__version__}", f"Version {__version__}"))
         self.status_label.setText(L("آماده", "Ready"))
-        self.setWindowTitle(f"{APP_NAME} — {APP_SUBTITLE}")
+        self.setWindowTitle(
+            L(
+                f"{APP_NAME} — {APP_SUBTITLE}",
+                "Saze Pulse — Building period from ambient vibration",
+            )
+        )
         self.pulse.apply_language()
 
     def apply_language(self) -> None:

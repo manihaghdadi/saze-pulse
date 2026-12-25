@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="300" viewBox="0 0 1280 300" role="img" aria-label="Saze Pulse workflow">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#23262b"/>
+      <stop offset="1" stop-color="#1f2226"/>
+    </linearGradient>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#e04fb0"/>
+    </marker>
+    <style>
+      .box { fill:#2b2f34; stroke:#3d4249; stroke-width:1.5; }
+      .step { font: 600 16px "Segoe UI", Arial, sans-serif; fill:#f1f3f5; }
+      .sub { font: 12px "Segoe UI", Arial, sans-serif; fill:#9aa1a9; }
+      .title { font: 700 20px "Segoe UI", Arial, sans-serif; fill:#f1f3f5; }
+      .pink { fill:#e04fb0; }
+      .teal { fill:#2fb8a6; }
+      .gold { fill:#e0b341; }
+      .line { stroke:#e04fb0; stroke-width:2; fill:none; marker-end:url(#arrow); }
+    </style>
+  </defs>
+  <rect width="1280" height="300" rx="18" fill="url(#bg)"/>
+  <rect x="28" y="24" width="6" height="40" rx="3" class="pink"/>
+  <text x="46" y="52" class="title">Saze Pulse — from phone vibration to building period</text>
+
+  <g>
+    <rect x="30" y="98" width="168" height="94" rx="14" class="box"/>
+    <text x="114" y="134" text-anchor="middle" class="step">Phone</text>
+    <text x="114" y="156" text-anchor="middle" class="sub">accelerometer · x, y, z</text>
+    <text x="114" y="174" text-anchor="middle" class="sub">30–180 s recording</text>
+
+    <rect x="226" y="98" width="168" height="94" rx="14" class="box"/>
+    <text x="310" y="134" text-anchor="middle" class="step">Local HTTPS</text>
+    <text x="310" y="156" text-anchor="middle" class="sub">one-time token upload</text>
+    <text x="310" y="174" text-anchor="middle" class="sub">CSV · m/s²</text>
+
+    <rect x="422" y="98" width="168" height="94" rx="14" class="box"/>
+    <text x="506" y="134" text-anchor="middle" class="step">Resample</text>
+    <text x="506" y="156" text-anchor="middle" class="sub">uniform grid · detrend</text>
+    <text x="506" y="174" text-anchor="middle" class="sub">quality checks</text>
+
+    <rect x="618" y="98" width="168" height="94" rx="14" class="box"/>
+    <text x="702" y="134" text-anchor="middle" class="step">Welch PSD</text>
+    <text x="702" y="156" text-anchor="middle" class="sub">Hann · 16 s segments</text>
+    <text x="702" y="174" text-anchor="middle" class="sub">50% overlap</text>
+
+    <rect x="814" y="98" width="168" height="94" rx="14" class="box"/>
+    <text x="898" y="134" text-anchor="middle" class="step">Peak</text>
+    <text x="898" y="156" text-anchor="middle" class="sub">search band · refinement</text>
+    <text x="898" y="174" text-anchor="middle" class="sub">T = 1 / f<sub>peak</sub></text>
+
+    <rect x="1010" y="98" width="240" height="94" rx="14" class="box"/>
+    <text x="1130" y="134" text-anchor="middle" class="step">Standard 2800 (5th ed.)</text>
+    <text x="1130" y="156" text-anchor="middle" class="sub">T = C·H^0.75…0.9 · 1.4× cap</text>
+    <text x="1130" y="174" text-anchor="middle" class="sub">verdict + card + PDF</text>
+  </g>
+
+  <line x1="200" y1="145" x2="222" y2="145" class="line"/>
+  <line x1="396" y1="145" x2="418" y2="145" class="line"/>
+  <line x1="592" y1="145" x2="614" y2="145" class="line"/>
+  <line x1="788" y1="145" x2="810" y2="145" class="line"/>
+  <line x1="984" y1="145" x2="1006" y2="145" class="line"/>
+
+  <text x="30" y="232" class="sub">Desktop app: Python 3.10+ · PySide6 · NumPy/SciPy · Matplotlib — bilingual Persian (RTL) and English (LTR)</text>
+  <text x="30" y="256" class="sub">Outputs: measured period, empirical code period, ratio, quality flags, shareable PNG card (1200×630) and one-page PDF report</text>
+</svg>
